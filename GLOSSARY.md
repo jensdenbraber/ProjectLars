@@ -36,6 +36,20 @@ _Avoid_: Actuator, device, apparaat
 A value measured in Lars at a known moment, such as a tank level or a temperature.
 _Avoid_: Sensor value, measurement, meting
 
+### Warnings
+
+**Warning**:
+A condition in Lars that the Dashboard draws attention to, such as Fresh water running low or the freezer getting too warm. Every Warning is either a Caution or an Alarm.
+_Avoid_: Alert, notification, melding
+
+**Caution**:
+A Warning to plan ahead for, such as Fresh water getting low. Labelled "Let op" on screen.
+_Avoid_: Notice, low warning
+
+**Alarm**:
+A Warning to act on now, such as the freezer starting to thaw. Labelled "Alarm" on screen.
+_Avoid_: Critical, urgent warning
+
 ### Water
 
 **Fresh water**:
