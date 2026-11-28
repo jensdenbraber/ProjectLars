@@ -54,6 +54,14 @@ _Avoid_: Meter, probe, device
 A value measured in Lars at a known moment, such as a tank level or a temperature.
 _Avoid_: Sensor value, measurement, meting
 
+**Command**:
+What the Dashboard sends Lars to put an Appliance in a position, such as the boiler to 70°. Only a tap sends one; opening or reconnecting the Dashboard never does.
+_Avoid_: Action, instruction, opdracht
+
+**Stale**:
+Said of a Reading, or of Lars's report of an Appliance's state, that is older than its maximum age: about three times the interval its sensor or Appliance normally reports at.
+_Avoid_: Old, expired, outdated, verouderd
+
 ### Warnings
 
 **Warning**:
