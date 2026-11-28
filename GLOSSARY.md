@@ -1,0 +1,71 @@
+# Lars Dashboard
+
+The dashboard for camper Lars: shows the camper's state (tank levels, temperatures, power) and lets people in and around the camper control its appliances.
+
+## Language
+
+### Screens
+
+**Dashboard**:
+The app that shows Lars's state and controls, whichever screen it runs on.
+_Avoid_: App, HUD, heads-up display
+
+**Panel**:
+The touchscreen mounted inside Lars.
+_Avoid_: Display, screen, control panel, tablet
+
+**Phone**:
+A handheld device on Lars's Wi-Fi running the Dashboard.
+_Avoid_: Mobile, client
+
+**Overview**:
+The Dashboard's first screen: every Reading and Appliance at a glance, in one shared priority order. Labelled "Overzicht" on screen.
+_Avoid_: Home, home screen, main screen
+
+**Area**:
+A group of related Readings and Appliances with its own screen on the Dashboard. There are three: Water, Climate ("Klimaat") and Energy ("Energie").
+_Avoid_: Category, section, tab, page
+
+### State
+
+**Appliance**:
+A device in Lars that the Dashboard switches, such as the boiler or the water pump.
+_Avoid_: Actuator, device, apparaat
+
+**Reading**:
+A value measured in Lars at a known moment, such as a tank level or a temperature.
+_Avoid_: Sensor value, measurement, meting
+
+### Water
+
+**Fresh water**:
+The water Lars carries for the taps, shower and drinking.
+_Avoid_: Clean water, drinking water, schoon water, tap water
+
+**Gray water**:
+Waste water collected from Lars's sinks and shower.
+_Avoid_: Waste water, dirty water
+
+### Power
+
+**Leisure battery**:
+The battery that powers Lars's living area.
+_Avoid_: Household battery, auxiliary battery, house battery
+
+**Starter battery**:
+The battery that starts Lars's engine.
+_Avoid_: Starting battery, vehicle battery
+
+**Shore power**:
+Mains electricity Lars draws from a hook-up at a Pitch.
+_Avoid_: Hook-up, mains, walstroom, 230V
+
+### Places
+
+**Pitch**:
+The spot where Lars is parked for a stay, at a campsite or elsewhere.
+_Avoid_: Site, spot, standplaats
+
+**Service point**:
+A place where Lars fills Fresh water and empties Gray water.
+_Avoid_: Dump station, servicepunt, lozingspunt
