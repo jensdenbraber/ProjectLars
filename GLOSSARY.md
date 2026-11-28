@@ -26,6 +26,20 @@ _Avoid_: Home, home screen, main screen
 A group of related Readings and Appliances with its own screen on the Dashboard. There are three: Water, Climate ("Klimaat") and Energy ("Energie").
 _Avoid_: Category, section, tab, page
 
+**Settings**:
+The Dashboard screen for choosing which Pin each Appliance is wired to and for checking that every Appliance and sensor in Lars responds. Labelled "Instellingen" on screen.
+_Avoid_: Settings page, configuration, config, preferences
+
+### Hardware
+
+**Pi**:
+The computer in Lars that the Panel is attached to and that some Appliances and sensors are wired to.
+_Avoid_: Raspberry, server, controller
+
+**Pin**:
+A GPIO pin on the Pi that an Appliance or sensor is wired to, named the way the Pi names it, such as GPIO17.
+_Avoid_: Port, poort, aansluiting
+
 ### State
 
 **Appliance**:
