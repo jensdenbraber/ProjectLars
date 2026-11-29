@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prototype review</title>
+<!--
+  PROTOTYPE: throwaway. Lives on branch prototype/review-bundle only; never merge.
+  The start page for wayfinder ticket "Review the prototypes on the real Panel and a Phone" (map "Dashboard UX redesign spec"):
+  all three prototypes on one branch, working without internet (Lars has none).
+  Serve public/ from a laptop on the same Wi-Fi (e.g. `python -m http.server -d public 8000`) and open
+  http://<laptop-ip>:8000/prototypes/ on the Panel or a Phone.
+-->
+<link href="fonts/nunito.css" rel="stylesheet">
+<style>
+  :root { --bg: #eef3f7; --card: #fff; --ink: #1d2a36; --mute: #5d6b78; --line: #d6e0e8; --link: #1f6feb; --ok: #2e9d57; --bad: #c62828; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111820; --card: #1b2530; --ink: #e6edf3; --mute: #9aa8b5; --line: #2c3a47; --link: #79b0ff; --ok: #5cc98a; --bad: #ff7a7a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Nunito", system-ui, sans-serif; font-weight: 600; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px 16px 40px; }
+  h1 { font-size: 24px; font-weight: 900; margin: 4px 0 6px; }
+  p { margin: 6px 0; color: var(--mute); font-size: 15px; line-height: 1.4; }
+  #font { margin: 12px 0 16px; padding: 10px 14px; border-radius: 12px; background: var(--card); border: 2px solid var(--line); font-size: 16px; }
+  #font.ok { border-color: var(--ok); }
+  #font.bad { border-color: var(--bad); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; margin: 12px 0; }
+  h2 { font-size: 18px; font-weight: 800; margin: 0 0 2px; }
+  ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  a { display: inline-block; padding: 12px 16px; min-height: 48px; border-radius: 12px; border: 2px solid var(--line);
+      color: var(--link); text-decoration: none; font-weight: 800; font-size: 16px; }
+  a:active { background: var(--line); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Prototype review</h1>
+  <p>For "Review the prototypes on the real Panel and a Phone". Throwaway review copies: they need no internet, and they go
+     full-screen on the Panel and on a Phone by themselves. Your browser's back button returns here.</p>
+  <div id="font">Checking the font…</div>
+
+  <section>
+    <h2>Screens and navigation</h2>
+    <p>Variant A, as decided. Rough on purpose: judge structure and placement, not looks.</p>
+    <ul>
+      <li><a href="screens-navigation.html?variant=A">Open</a></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Visual direction</h2>
+    <p>Variant 2 "IJsbeer", as decided. "Every state" shows each control and Warning state side by side; it's a sheet
+       for the Panel and doesn't fit a Phone's width.</p>
+    <ul>
+      <li><a href="visual-direction.html?variant=2&amp;theme=light">Light</a></li>
+      <li><a href="visual-direction.html?variant=2&amp;theme=dark">Dark</a></li>
+      <li><a href="visual-direction.html?variant=2&amp;view=states">Every state</a></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Area screens with History</h2>
+    <p>Variant A "Onder", as decided. Try the "24 u / 7 dagen" switch and touch-to-read on the chart.</p>
+    <ul>
+      <li><a href="area-screens.html?variant=A&amp;theme=light">Light</a></li>
+      <li><a href="area-screens.html?variant=A&amp;theme=dark">Dark</a></li>
+    </ul>
+  </section>
+</main>
+<script>
+  // Say whether Nunito really loaded: without it, type and sizes are judged on the wrong font.
+  const box = document.getElementById('font');
+  const say = (ok) => { box.className = ok ? 'ok' : 'bad';
+    box.textContent = ok ? 'Nunito loaded: type and sizes are as designed.'
+                         : 'Nunito did NOT load: the prototypes show a fallback font. Check that fonts/ is being served.'; };
+  if (document.fonts && document.fonts.load) {
+    Promise.all(['600 16px Nunito', '900 16px Nunito'].map(f => document.fonts.load(f)))
+      .then(r => say(r.every(x => x.length > 0)), () => say(false));
+  } else { box.textContent = 'This browser cannot report whether Nunito loaded.'; }
+</script>
+</body>
+</html>

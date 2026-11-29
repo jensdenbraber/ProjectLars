@@ -6,6 +6,8 @@
 <title>PROTOTYPE · Area screens with History</title>
 <!--
   PROTOTYPE: throwaway. Lives on branch prototype/area-screens only; never merge.
+  REVIEW COPY on branch prototype/review-bundle (for "Review the prototypes on the real Panel and a Phone"):
+  identical except that Nunito is self-hosted from fonts/, so it needs no internet.
 
   Question (wayfinder ticket "Area screens with History on Panel and Phone", map "Dashboard UX redesign spec"):
     How do the Water, Klimaat and Energie screens lay out what "What each Area screen shows" decided, at Panel size
@@ -31,7 +33,7 @@
 
   Stub data only: seven days of made-up History ending now (the same every load), no MQTT, nothing is sent to Lars.
   Assumed until checked in Lars: Fresh water tank 90 L, Gray water tank 80 L, both plain boxes.
-  Fonts load from Google Fonts; offline they fall back to system fonts (the build bundles Nunito).
+  Fonts: this review copy loads Nunito from fonts/ (the original loads it from Google Fonts).
 
   Run: double-click this file. To judge it on the Panel or a Phone, serve the public/ folder (e.g. `npx serve public`)
   and open /prototypes/area-screens.html from that device; at Panel or Phone size it goes full-screen by itself.
@@ -41,9 +43,7 @@
   and shades no past Let op. Tapping a Reading's card on the Overview opens its Area charting that Reading.
   See the resolution comment on "Area screens with History on Panel and Phone".
 -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<link href="fonts/nunito.css" rel="stylesheet">
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }

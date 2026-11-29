@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PROTOTYPE · Screens and navigation</title>
+<!--
+  PROTOTYPE: throwaway. Lives on branch prototype/screens-navigation only; never merge.
+  REVIEW COPY on branch prototype/review-bundle (for "Review the prototypes on the real Panel and a Phone"):
+  identical except that the stage stays hidden until layout() has measured the window, as in area-screens.html, and the
+  hidden frame really hides (.dev[hidden]), so it goes full-screen on a Phone.
+
+  Question (wayfinder ticket "Screens and navigation on Panel and Phone", map "Dashboard UX redesign spec"):
+    What screens does the Dashboard have, how do you move between them on the Panel (1024x600 landscape touch)
+    and on a Phone, and where does each readout and control live, today's and the planned sensors' alike?
+
+  Plan: three structurally different variants, switchable via ?variant=A|B|C (or the arrows / arrow keys),
+  each drawn at Panel and Phone size (?device=both|panel|phone; auto-detects a real Panel or Phone and goes full-screen).
+  Stub data only: no MQTT, nothing is sent to Lars. Controls follow the decided control states
+  (Confirmed / Pending / Failed / Unknown / Locked); the failure wait is shortened to 3 s for the demo.
+
+  Deep links: &data=today (only today's sensors), &sim=offline,stale,unknown,failed,pending, &nav=water|klimaat|energie.
+
+  Run: double-click this file. To judge it on the Panel or a Phone, serve the public/ folder
+  (e.g. `npx serve public`) and open /prototypes/screens-navigation.html from that device.
+
+  Rough on purpose: judge structure and placement, not looks (looks are the "Visual direction" ticket).
+-->
+<style>
+  :root {
+    --bg: #e9ecef; --card: #fff; --ink: #1c2126; --mute: #66707a; --line: #d5dade;
+    --accent: #1f6feb; --on-bg: #e8f0fe; --fail: #c62828; --warn: #f4b400; --ok: #2e9d57;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: #c4c9ce; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); overflow: hidden; }
+  button { font: inherit; color: inherit; }
+
+  /* ---------- prototype chrome (not part of the design) ---------- */
+  #info { padding: 10px 16px 0; font-size: 13px; color: #2b2f33; text-align: center; }
+  #info b { background: #111; color: #fff; padding: 1px 6px; border-radius: 4px; letter-spacing: .05em; }
+  #hyp { font-size: 14px; margin: 6px auto 0; max-width: 1100px; font-weight: 600; }
+  /* Review copy: hidden until the first layout() has measured the window (ported from area-screens.html): the unscaled
+     1024 px Panel frame would otherwise make a Phone browser zoom out to fit it, and the page would never see a Phone-sized window. */
+  body:not(.ready) #stage { display: none; }
+  /* Review copy: without this, .dev's display: flex overrides [hidden], the hidden 1024 px Panel frame stays in the page
+     and widens it on a Phone (visual-direction.html and area-screens.html already have this rule). */
+  .dev[hidden] { display: none; }
+  #stage { display: flex; gap: 40px; justify-content: center; align-items: flex-start; padding: 14px 16px; }
+  .dev { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .devlabel { font-size: 12px; color: #2b2f33; font-weight: 600; }
+  .devlabel span { font-weight: 400; color: #555; }
+  .holder { position: relative; margin: 10px; }
+  .frame { position: absolute; top: 0; left: 0; transform-origin: 0 0; background: var(--bg); overflow: hidden;
+           user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .frame.panel { width: 1024px; height: 600px; border-radius: 4px; box-shadow: 0 0 0 12px #1a1a1a, 0 14px 40px 12px rgba(0,0,0,.3); }
+  .frame.phone { width: 390px; height: 844px; border-radius: 30px; box-shadow: 0 0 0 9px #1a1a1a, 0 14px 40px 9px rgba(0,0,0,.3); }
+  body.bleed #info, body.bleed .devlabel { display: none; }
+  body.bleed #stage { padding: 0; gap: 0; display: block; }
+  body.bleed .holder { margin: 0; }
+  body.bleed .frame { border-radius: 0; box-shadow: none; }
+
+  #bar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 100;
+         background: #111; color: #f2f2f2; border-radius: 14px; padding: 8px 10px; font: 13px system-ui, sans-serif;
+         box-shadow: 0 6px 24px rgba(0,0,0,.45); max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 7px; }
+  #bar .brow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #bar button { background: #2a2a2a; border: 1px solid #444; color: #f2f2f2; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  #bar .grp { display: inline-flex; gap: 0; }
+  #bar .grp button { border-radius: 0; margin-left: -1px; }
+  #bar .grp button:first-child { border-radius: 8px 0 0 8px; }
+  #bar .grp button:last-child { border-radius: 0 8px 8px 0; }
+  #bar .grp button.sel { background: #f2f2f2; color: #111; }
+  #vlabel { font-weight: 700; min-width: 200px; text-align: center; }
+  #bar label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+  #bar .bstate { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #bdbdbd; text-align: center; }
+  #bar .sep { width: 1px; height: 22px; background: #444; }
+  #bar.collapsed .full { display: none; }
+  #bar.collapsed #vlabel { min-width: 0; }
+  body.bleed #bar { top: 6px; bottom: auto; left: auto; right: 6px; transform: none; opacity: .93; }
+
+  /* ---------- shared widgets ---------- */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+          position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+  .card.tap { cursor: pointer; padding-right: 30px; }
+  .card.tap::after { content: "›"; position: absolute; top: 6px; right: 12px; color: #9aa3ab; font-size: 22px; font-weight: 700; }
+  .card.planned { background: transparent; border: 1.5px dashed #b4bbc2; }
+  .card.isOn { border-color: var(--accent); background: var(--on-bg); }
+  .lbl { font-size: 14px; color: var(--mute); font-weight: 650; }
+  .val { font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.05; white-space: nowrap; }
+  .age { font-size: 13px; color: var(--mute); font-weight: 500; }
+  .extra { font-size: 13px; color: var(--mute); }
+  .nosensor { color: #8a939b; font-size: 14px; font-style: italic; }
+  .bar { height: 10px; background: #dfe3e7; border-radius: 5px; overflow: hidden; margin-top: 6px; }
+  .bar i { display: block; height: 100%; background: #5b9bd5; }
+  .dim .val, .dim .bar, .dim .extra { opacity: .38; }
+  .offline .val, .offline .bar, .offline .extra { opacity: .38; }
+
+  .rd { min-width: 0; }
+  .rd .vline { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+  .rd.xl .val { font-size: 56px; }
+  .rd.l .val { font-size: 36px; }
+  .rd.m .val { font-size: 28px; }
+  .multi .rd.m .val { font-size: 23px; }
+  .rd.xl .val.long { font-size: 36px; } .rd.l .val.long { font-size: 26px; } .rd.m .val.long { font-size: 20px; }
+  .rd.xl .bar { height: 20px; border-radius: 10px; margin-top: 12px; }
+  .rd.l .bar { height: 14px; border-radius: 7px; }
+  .rd.s { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .rd.s .vline { margin: 0; justify-content: flex-end; }
+  .rd.s .val { font-size: 19px; }
+  .multi { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .sub { border-top: 1px solid #e6e9ec; margin-top: 4px; padding-top: 8px; }
+
+  .ctl .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .ctl .word { font-weight: 750; font-size: 15px; color: var(--mute); }
+  .isOn .ctl .word, .ctl.isOn .word { color: var(--accent); }
+  .ctl .word.pend { color: #8a6d00; }
+  .ctl .word.lock, .ctl .word.unk { color: var(--mute); font-style: italic; }
+  .segs { display: flex; gap: 6px; margin-top: 10px; }
+  .seg { flex: 1; min-height: 52px; border: 1.5px solid var(--line); background: #f4f5f7; border-radius: 10px;
+         font-weight: 750; font-size: 18px; cursor: pointer; color: #4a525a; }
+  .seg.sel { background: #fff; border: 2px solid #59626b; color: var(--ink); }
+  .seg.sel.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .seg.pend { border-style: dashed; animation: pulse 1s ease-in-out infinite; }
+  .seg:disabled { opacity: .4; cursor: not-allowed; }
+  @keyframes pulse { 50% { opacity: .55; } }
+  .ctl.xl .seg { min-height: 84px; font-size: 26px; }
+  .ctl.l .seg { min-height: 60px; font-size: 21px; }
+  .ctl.row { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: 4px 10px; }
+  .ctl.row .head { flex-direction: column; align-items: flex-start; gap: 0; }
+  .ctl.row .segs { margin-top: 0; }
+  .ctl.row .seg { min-height: 48px; font-size: 17px; }
+  .fail { margin-top: 8px; color: var(--fail); font-weight: 650; font-size: 14px; }
+  .ctl.row .fail { grid-column: 1 / -1; margin-top: 2px; }
+
+  .banner { flex: none; background: var(--warn); color: #1c1c1c; padding: 9px 14px; display: flex; align-items: center;
+            gap: 12px; font-weight: 650; font-size: 15px; z-index: 3; }
+  .banner button { margin-left: auto; padding: 9px 12px; border-radius: 8px; border: 0; background: #1c2126; color: #fff; font-weight: 650; cursor: pointer; }
+  .banner.ok { background: var(--ok); color: #fff; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: inline-block; opacity: .75; flex: none; }
+  .dot.off { background: var(--fail); opacity: 1; }
+
+  .g1, .g2, .g3, .g4 { display: grid; gap: 10px; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .det { display: flex; flex-direction: column; gap: 12px; }
+  .hist { min-height: 70px; }
+
+  /* phone shell */
+  .ph { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .phhead { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 16px 10px; font-size: 22px; font-weight: 800; }
+  body:not(.bleed) .phhead { padding-top: 40px; }
+  .phhead .grow { flex: 1; }
+  .phscroll { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px 16px; display: flex; flex-direction: column; gap: 10px; touch-action: pan-y; }
+  .phscroll > * { flex: none; }
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .list .card { padding: 10px 30px 10px 14px; }
+
+  /* ---------- A: overview + tabs ---------- */
+  .A-p { position: absolute; inset: 0; display: flex; }
+  .rail { width: 132px; flex: none; background: #20262c; color: #e8ecef; display: flex; flex-direction: column; padding: 14px 10px; gap: 6px; }
+  .rclock { text-align: center; margin-bottom: 16px; }
+  .rclock .time, .dclock .time { font-size: 32px; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .rclock .date, .dclock .date { font-size: 13px; color: #aab3bb; }
+  .railitem { background: transparent; border: 0; color: #cfd6dc; text-align: left; padding: 0 14px; border-radius: 10px;
+              font-size: 17px; font-weight: 650; cursor: pointer; min-height: 60px; }
+  .railitem.sel { background: #3a4550; color: #fff; box-shadow: inset 4px 0 0 var(--accent); }
+  .rail .foot { margin-top: auto; display: flex; justify-content: center; }
+  .A-p main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .A-home { flex: 1; min-height: 0; display: grid; grid-template-rows: 1.45fr 1fr auto; gap: 12px; padding: 14px; }
+  .A-home .row3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; min-height: 0; }
+  .A-home .row4 { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; min-height: 0; }
+  .A-home .card { justify-content: center; }
+  .A-home .ctlcard { justify-content: stretch; }
+  .A-home .ctl { flex: 1; display: flex; flex-direction: column; }
+  .A-home .ctl .segs { flex: 1; max-height: 150px; }
+  .A-home .strip .card { padding: 10px 30px 10px 14px; }
+  .area { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
+  .tabbar { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); background: #fff; }
+  body:not(.bleed) .tabbar { padding-bottom: 16px; }
+  .tab { border: 0; background: none; padding: 10px 2px 8px; font-size: 13px; font-weight: 650; color: var(--mute); cursor: pointer;
+         display: flex; flex-direction: column; align-items: center; gap: 5px; min-height: 56px; }
+  .tab i { width: 26px; height: 26px; border-radius: 8px; border: 2px solid currentColor; opacity: .7; }
+  .tab.sel { color: var(--accent); }
+  .tab.sel i { background: currentColor; opacity: 1; }
+
+  /* ---------- B: everything on one screen ---------- */
+  .B-p { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .topbar { flex: none; height: 46px; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: #fff; border-bottom: 1px solid var(--line); }
+  .topbar .time { font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .topbar .date { color: var(--mute); font-size: 14px; }
+  .topbar .grow { flex: 1; }
+  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 12px; padding: 12px; }
+  .col { background: #fff; border-radius: 12px; border: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .col h3, .bsec h3 { margin: 0; padding: 0 14px; min-height: 50px; display: flex; justify-content: space-between; align-items: center; font-size: 15px;
+           text-transform: uppercase; letter-spacing: .07em; color: var(--mute); border-bottom: 1px solid var(--line); cursor: pointer; flex: none; }
+  .col h3 span, .bsec h3 span { text-transform: none; letter-spacing: 0; color: var(--accent); font-size: 14px; }
+  .col .body { flex: 1; min-height: 0; overflow: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .col .ctlcard { padding: 10px 12px; margin-bottom: 4px; }
+  .rrow { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 2px 10px; padding: 7px 0; border-bottom: 1px solid #eef0f2; }
+  .rrow:last-child { border-bottom: 0; }
+  .rrow .rv { text-align: right; }
+  .rrow .val { font-size: 24px; }
+  .rrow .bar { grid-column: 1 / -1; margin-top: 2px; }
+  .bsec { background: #fff; border-radius: 12px; border: 1px solid var(--line); overflow: hidden; flex: none; }
+  .bsec .bbody { padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .sheet-bg { position: absolute; inset: 0; background: rgba(0,0,0,.35); z-index: 5; display: flex; }
+  .sheet { background: var(--bg); margin-top: auto; width: 100%; height: 100%; display: flex; flex-direction: column; }
+  .ph .sheet { height: 88%; border-radius: 18px 18px 0 0; }
+  .sheet header { display: flex; align-items: center; padding: 10px 16px; font-weight: 800; font-size: 22px; flex: none; }
+  .sheet .close { margin-left: auto; min-height: 48px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-weight: 700; font-size: 16px; cursor: pointer; }
+  .sheet .content { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 16px; }
+  .grab { width: 44px; height: 5px; background: #b9bec3; border-radius: 3px; margin: 8px auto 0; flex: none; }
+
+  /* ---------- C: controls docked + swipe pages ---------- */
+  .C-p { position: absolute; inset: 0; display: flex; }
+  .dock { background: #20262c; color: #eef1f3; }
+  .C-p .dock { width: 344px; flex: none; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .dclock { display: flex; align-items: baseline; gap: 10px; }
+  .dlbl { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: #9aa4ad; font-weight: 700; }
+  .dock .card { background: #2b333b; border-color: #3b4650; }
+  .dock .card.isOn { background: #1d3557; border-color: var(--accent); }
+  .dock .lbl { color: #b9c2ca; }
+  .dock .ctl .word { color: #b9c2ca; }
+  .dock .isOn .ctl .word, .dock .ctl.isOn .word { color: #8db8ff; }
+  .dock .seg { background: #353e47; border-color: #4a5560; color: #dfe5ea; }
+  .dock .seg.sel { background: #56626e; border-color: #aab4be; color: #fff; }
+  .dock .seg.sel.on { background: var(--accent); border-color: var(--accent); }
+  .dock .fail { color: #ff8a80; }
+  .dock .future { border: 1.5px dashed #4f5b66; border-radius: 12px; padding: 14px; color: #8f9aa4; font-size: 14px; text-align: center; margin-top: auto; }
+  .C-p main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .pagetabs { flex: none; display: flex; gap: 2px; padding: 8px 12px 0; align-items: center; border-bottom: 1px solid var(--line); }
+  .ptab { border: 0; background: none; padding: 0 14px; min-height: 50px; font-weight: 700; font-size: 16px; color: var(--mute); border-bottom: 3px solid transparent; cursor: pointer; }
+  .ptab.sel { color: var(--ink); border-bottom-color: var(--accent); }
+  .dots { margin-left: auto; display: flex; gap: 6px; padding-right: 6px; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: #bfc5cb; }
+  .dots i.sel { background: var(--ink); }
+  .pages { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; touch-action: pan-y; }
+  .swipehint { font-size: 12px; color: #9aa3ab; text-align: center; margin-top: 10px; }
+  .ph .pagetabs { padding: 0 6px; }
+  .ph .ptab { padding: 0 9px; font-size: 15px; }
+  .ph .dots { display: none; }
+  .cdock { flex: none; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; border-radius: 18px 18px 0 0; }
+  body:not(.bleed) .cdock { padding-bottom: 26px; }
+</style>
+</head>
+<body>
+
+<div id="info"><b>PROTOTYPE</b> &nbsp;Screens and navigation on Panel and Phone · rough on purpose: judge structure and placement, not looks · stub data, nothing is sent to Lars
+  <div id="hyp"></div>
+</div>
+
+<div id="stage">
+  <div class="dev" id="panelWrap">
+    <div class="devlabel">Panel <span>· 1024×600 landscape touch <em class="scaleNote"></em></span></div>
+    <div class="holder" id="panelHolder"><div class="frame panel" id="panelFrame"></div></div>
+  </div>
+  <div class="dev" id="phoneWrap">
+    <div class="devlabel">Phone <span>· 390×844 <em class="scaleNote"></em></span></div>
+    <div class="holder" id="phoneHolder"><div class="frame phone" id="phoneFrame"></div></div>
+  </div>
+</div>
+
+<div id="bar">
+  <div class="brow">
+    <button id="prev" title="Previous variant (←)">◀</button>
+    <span id="vlabel"></span>
+    <button id="next" title="Next variant (→)">▶</button>
+    <span class="full sep"></span>
+    <span class="full grp"><button data-dev="both">Both</button><button data-dev="panel">Panel</button><button data-dev="phone">Phone</button></span>
+    <span class="full grp"><button data-data="all">All sensors (future)</button><button data-data="today">Today's sensors</button></span>
+    <button id="tog" title="Collapse / expand">–</button>
+  </div>
+  <div class="brow full">
+    <span style="color:#999">Simulate:</span>
+    <label><input type="checkbox" data-sim="offline"> Connection lost</label>
+    <label><input type="checkbox" data-sim="failNext"> Next tap fails</label>
+    <label><input type="checkbox" data-sim="stale"> Stale readings</label>
+    <label><input type="checkbox" data-sim="unknown"> Boiler unknown</label>
+  </div>
+  <div class="full bstate" id="bstate"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+/* ---------------- stub data ---------------- */
+// live: true = Lars publishes it today. Planned sensors show "Nog geen sensor" in "Today's sensors" mode.
+const R = {
+  fresh:   { label: 'Vers water',   kind: 'level', v: 62,    live: true,  staleDemo: true },
+  gray:    { label: 'Grijs water',  kind: 'level', v: 35,    live: false },
+  indoor:  { label: 'Binnen',       kind: 'temp',  v: 19.5,  live: true },
+  outdoor: { label: 'Buiten',       kind: 'temp',  v: 8.2,   live: true,  staleDemo: true },
+  fridge:  { label: 'Koelkast',     kind: 'temp',  v: 4.1,   live: true },
+  freezer: { label: 'Vriezer',      kind: 'temp',  v: -17.8, live: true },
+  leisure: { label: 'Huishoudaccu', kind: 'level', v: 78,    live: false, extra: 'laden · +5,2 A' },
+  solar:   { label: 'Zonnepanelen', kind: 'text',  v: '120 W', live: false },
+  shore:   { label: 'Walstroom',    kind: 'text',  v: 'Aangesloten', live: false, extra: '350 W' },
+  starter: { label: 'Startaccu',    kind: 'text',  v: '12,6 V', live: false },
+  gas:     { label: 'Gas (LPG)',    kind: 'level', v: 60,    live: false },
+};
+const PRIORITY = ['fresh','gray','indoor','outdoor','leisure','solar','fridge','freezer','shore','starter','gas'];
+const AREA_LABEL = { water: 'Water', klimaat: 'Klimaat', energie: 'Energie' };
+const CTL = {
+  pump:   { label: 'Waterpomp', opts: [['off','Uit'],['on','Aan']],               fail: 'Waterpomp reageert niet' },
+  boiler: { label: 'Boiler',    opts: [['off','Uit'],['50','50°'],['70','70°']], fail: 'Boiler reageert niet' },
+};
+const LAB = { off: 'Uit', on: 'Aan', '50': '50°', '70': '70°' };
+
+/* ---------------- state ---------------- */
+const params = new URLSearchParams(location.search);
+const S = {
+  variant: ['A','B','C'].includes(params.get('variant')) ? params.get('variant') : 'A',
+  device: ['both','panel','phone'].includes(params.get('device')) ? params.get('device') : 'auto',
+  data: params.get('data') === 'today' ? 'today' : 'all',
+  sim: { offline: false, failNext: false, stale: false, unknown: false },
+  pump:   { reported: 'off', target: null, status: 'confirmed', seq: 0 },
+  boiler: { reported: '50',  target: null, status: 'confirmed', seq: 0 },
+  nav: null, restoredUntil: 0, collapsed: false,
+};
+function resetNav() { S.nav = { panel: { tab: 'home', sheet: null, page: 0 }, phone: { tab: 'home', sheet: null, page: 0 } }; }
+resetNav();
+
+/* ---------------- helpers ---------------- */
+const isPlanned = id => S.data === 'today' && !R[id].live;
+const isStale = id => !isPlanned(id) && S.sim.stale && R[id].staleDemo;
+const ageText = id => isStale(id) ? '2 u geleden' : (S.sim.offline && !isPlanned(id) ? '1 min geleden' : '');
+const temp = v => v.toFixed(1).replace('.', ',').replace('-', '−');
+function now() {
+  const d = new Date();
+  return { time: d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }),
+           date: d.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) };
+}
+const clockBlock = cls => { const n = now(); return `<div class="${cls}"><div class="time">${n.time}</div><div class="date">${n.date}</div></div>`; };
+const dot = () => `<span class="dot ${S.sim.offline ? 'off' : ''}" title="verbinding met Lars"></span>`;
+function banner() {
+  if (S.sim.offline) return `<div class="banner">Geen verbinding met Lars, opnieuw verbinden… <button data-act="retry">Nu opnieuw proberen</button></div>`;
+  if (Date.now() < S.restoredUntil) return `<div class="banner ok">Verbinding hersteld</div>`;
+  return '';
+}
+function valHtml(r) {
+  if (r.kind === 'level') return `<span class="val">${r.v}%</span>`;
+  if (r.kind === 'temp') return `<span class="val">${temp(r.v)}°</span>`;
+  return `<span class="val ${String(r.v).length > 7 ? 'long' : ''}">${r.v}</span>`;
+}
+// One Reading, in a size: xl / l / m / s
+function rdInner(id, size) {
+  const r = R[id];
+  if (isPlanned(id)) return `<div class="rd ${size}"><div class="lbl">${r.label}</div><div class="nosensor">Nog geen sensor</div></div>`;
+  const age = ageText(id);
+  const bar = r.kind === 'level' && size !== 's' ? `<div class="bar"><i style="width:${r.v}%"></i></div>` : '';
+  const extra = r.extra ? `<span class="extra">${r.extra}</span>` : '';
+  return `<div class="rd ${size} ${isStale(id) ? 'dim' : ''}">
+      <div class="lbl">${r.label}</div>
+      <div class="vline">${valHtml(r)}${size === 's' ? extra : ''}${age ? `<span class="age">· ${age}</span>` : ''}</div>
+      ${bar}${size !== 's' && r.extra ? `<div class="extra">${r.extra}</div>` : ''}
+    </div>`;
+}
+function card(inner, o = {}) {
+  const nav = o.nav ? ` data-nav="${o.nav}"` : '';
+  return `<div class="card ${o.cls || ''} ${o.nav ? 'tap' : ''}"${nav}>${inner}</div>`;
+}
+// A card holding one Reading, or several side by side
+function rcard(ids, size, o = {}) {
+  ids = [].concat(ids);
+  const inner = ids.length > 1 ? `<div class="multi">${ids.map(id => rdInner(id, size)).join('')}</div>` : rdInner(ids[0], size);
+  return card(inner, { ...o, cls: (o.cls || '') + (ids.every(isPlanned) ? ' planned' : '') });
+}
+// Leisure battery + solar charging in one card
+function accuCard(o = {}) {
+  const planned = isPlanned('leisure') && isPlanned('solar');
+  return card(rdInner('leisure', 'm') + `<div class="sub">${rdInner('solar', 's')}</div>`, { ...o, cls: planned ? 'planned' : '' });
+}
+// A Reading as a list row (label left, value right)
+function rrow(id) {
+  const r = R[id];
+  if (isPlanned(id)) return `<div class="rrow"><div class="lbl">${r.label}</div><div class="nosensor">Nog geen sensor</div></div>`;
+  const age = ageText(id);
+  return `<div class="rrow ${isStale(id) ? 'dim' : ''}">
+      <div><div class="lbl">${r.label}</div>${r.extra ? `<div class="extra">${r.extra}</div>` : ''}</div>
+      <div class="rv">${valHtml(r)}${age ? `<div class="age">${age}</div>` : ''}</div>
+      ${r.kind === 'level' ? `<div class="bar"><i style="width:${r.v}%"></i></div>` : ''}
+    </div>`;
+}
+// An Appliance control: segmented, showing what Lars reports. size: xl / l / m / row
+function ctl(dev, size) {
+  const c = S[dev], d = CTL[dev], locked = S.sim.offline;
+  const shown = locked ? c.reported : c.status === 'pending' ? c.target : c.reported;
+  const isOn = shown != null && shown !== 'off';
+  let word, wcls = '';
+  if (locked) { word = 'Geen verbinding'; wcls = 'lock'; }
+  else if (c.status === 'pending') { word = 'bezig…'; wcls = 'pend'; }
+  else if (c.reported == null) { word = 'Onbekend'; wcls = 'unk'; }
+  else word = LAB[c.reported];
+  const segs = d.opts.map(([v, l]) => {
+    const sel = v === shown;
+    return `<button class="seg ${sel ? 'sel' : ''} ${sel && v !== 'off' ? 'on' : ''} ${sel && c.status === 'pending' && !locked ? 'pend' : ''}" data-act="${dev}:${v}" ${locked ? 'disabled' : ''}>${l}</button>`;
+  }).join('');
+  const fail = c.status === 'failed' && !locked ? `<div class="fail">⚠ ${d.fail}</div>` : '';
+  const head = `<div class="head"><div class="lbl">${d.label}</div><div class="word ${wcls}">${word}</div></div>`;
+  if (size === 'row') return `<div class="ctl row ${isOn ? 'isOn' : ''}">${head}<div class="segs">${segs}</div>${fail}</div>`;
+  return card(`<div class="ctl ${size}">${head}<div class="segs">${segs}</div>${fail}</div>`, { cls: 'ctlcard ' + (isOn ? 'isOn' : '') });
+}
+const hist = () => card(`<div class="lbl">Verloop</div><div class="nosensor">Ruimte voor geschiedenis / trends (nog niet besloten)</div>`, { cls: 'planned hist' });
+// What one area shows in full (shared by A's area screens, B's sheets and C's pages)
+function areaDetail(area, d, withCtl) {
+  const P = d === 'panel';
+  if (area === 'water') {
+    const levels = `<div class="g2">${rcard('fresh', P ? 'xl' : 'l')}${rcard('gray', P ? 'xl' : 'l')}</div>`;
+    const ctls = withCtl ? `<div class="${P ? 'g2' : 'g1'}">${ctl('pump', 'l')}${ctl('boiler', 'l')}</div>` : '';
+    return `<div class="det">${P ? levels + ctls : ctls + levels}${hist()}</div>`;
+  }
+  if (area === 'klimaat')
+    return `<div class="det"><div class="${P ? 'g4' : 'g2'}">${['indoor','outdoor','fridge','freezer'].map(id => rcard(id, P ? 'xl' : 'l')).join('')}</div>${hist()}</div>`;
+  return `<div class="det"><div class="${P ? 'g3' : 'g1'}">${['leisure','solar','shore','starter','gas'].map(id => rcard(id, P ? 'l' : 'm')).join('')}</div>${hist()}</div>`;
+}
+const phHead = title => `<header class="phhead"><span>${title}</span><span class="grow"></span>${dot()}</header>`;
+
+/* ---------------- Variant A: overview + tabs ---------------- */
+const TABS = [['home','Overzicht'],['water','Water'],['klimaat','Klimaat'],['energie','Energie']];
+function A_panel() {
+  const d = 'panel', tab = S.nav.panel.tab, nav = k => `${d}.tab.${k}`;
+  const rail = `<nav class="rail">${clockBlock('rclock')}
+      ${TABS.map(([k, l]) => `<button class="railitem ${tab === k ? 'sel' : ''}" data-nav="${nav(k)}">${l}</button>`).join('')}
+      <div class="foot">${dot()}</div></nav>`;
+  const body = tab === 'home'
+    ? `<div class="A-home">
+         <div class="row3">${ctl('pump', 'xl')}${rcard('fresh', 'xl', { nav: nav('water') })}${ctl('boiler', 'xl')}</div>
+         <div class="row4">${rcard('gray', 'm', { nav: nav('water') })}${rcard(['indoor','outdoor'], 'm', { nav: nav('klimaat') })}${accuCard({ nav: nav('energie') })}${rcard(['fridge','freezer'], 'm', { nav: nav('klimaat') })}</div>
+         <div class="row3 strip">${['shore','starter','gas'].map(id => rcard(id, 's', { nav: nav('energie') })).join('')}</div>
+       </div>`
+    : `<div class="area" data-scroll="A-panel-${tab}">${areaDetail(tab, d, true)}</div>`;
+  return `<div class="A-p">${rail}<main>${banner()}${body}</main></div>`;
+}
+function A_phone() {
+  const d = 'phone', tab = S.nav.phone.tab, nav = k => `${d}.tab.${k}`;
+  const title = tab === 'home' ? 'Lars' : AREA_LABEL[tab];
+  const body = tab === 'home'
+    ? `${ctl('pump', 'l')}${ctl('boiler', 'l')}${rcard('fresh', 'l', { nav: nav('water') })}
+       <div class="g2">${rcard('gray', 'm', { nav: nav('water') })}${rcard(['indoor','outdoor'], 'm', { nav: nav('klimaat') })}${accuCard({ nav: nav('energie') })}${rcard(['fridge','freezer'], 'm', { nav: nav('klimaat') })}</div>
+       <div class="list">${['shore','starter','gas'].map(id => rcard(id, 's', { nav: nav('energie') })).join('')}</div>`
+    : areaDetail(tab, d, true);
+  return `<div class="ph">${phHead(title)}${banner()}<div class="phscroll" data-scroll="A-phone-${tab}">${body}</div>
+    <nav class="tabbar">${TABS.map(([k, l]) => `<button class="tab ${tab === k ? 'sel' : ''}" data-nav="${nav(k)}"><i></i>${l}</button>`).join('')}</nav></div>`;
+}
+
+/* ---------------- Variant B: everything on one screen ---------------- */
+function sheet(d, area) {
+  return `<div class="sheet-bg" data-nav="${d}.sheet.close"><div class="sheet" data-nav="none">
+      ${d === 'phone' ? '<div class="grab"></div>' : ''}
+      ${banner()}
+      <header><span>${AREA_LABEL[area]}</span><button class="close" data-nav="${d}.sheet.close">Sluiten ✕</button></header>
+      <div class="content" data-scroll="B-sheet-${d}">${areaDetail(area, d, true)}</div>
+    </div></div>`;
+}
+const B_water = size => `${ctl('pump', size)}${ctl('boiler', size)}${rrow('fresh')}${rrow('gray')}`;
+const B_klimaat = () => ['indoor','outdoor','fridge','freezer'].map(rrow).join('');
+const B_energie = () => ['leisure','solar','shore','starter','gas'].map(rrow).join('');
+function B_panel() {
+  const d = 'panel', n = S.nav.panel, c = now();
+  const col = (k, inner) => `<section class="col"><h3 data-nav="${d}.sheet.${k}">${AREA_LABEL[k]}<span>meer ›</span></h3><div class="body" data-scroll="B-col-${k}">${inner}</div></section>`;
+  return `<div class="B-p">
+      <header class="topbar"><span class="time">${c.time}</span><span class="date">${c.date}</span><span class="grow"></span>${dot()}</header>
+      ${banner()}
+      <div class="cols">${col('water', B_water('m'))}${col('klimaat', B_klimaat())}${col('energie', B_energie())}</div>
+      ${n.sheet ? sheet(d, n.sheet) : ''}
+    </div>`;
+}
+function B_phone() {
+  const d = 'phone', n = S.nav.phone;
+  const sec = (k, inner) => `<section class="bsec"><h3 data-nav="${d}.sheet.${k}">${AREA_LABEL[k]}<span>meer ›</span></h3><div class="bbody">${inner}</div></section>`;
+  return `<div class="ph">${phHead('Lars')}${banner()}
+      <div class="phscroll" data-scroll="B-phone">${sec('water', B_water('row'))}${sec('klimaat', B_klimaat())}${sec('energie', B_energie())}</div>
+      ${n.sheet ? sheet(d, n.sheet) : ''}</div>`;
+}
+
+/* ---------------- Variant C: controls docked + swipe pages ---------------- */
+const PAGES = [['alles','Alles'],['water','Water'],['klimaat','Klimaat'],['energie','Energie']];
+function C_pages(d) {
+  const n = S.nav[d], P = d === 'panel', k = PAGES[n.page][0];
+  const tabs = `<div class="pagetabs">${PAGES.map(([, l], i) => `<button class="ptab ${n.page === i ? 'sel' : ''}" data-nav="${d}.page.${i}">${l}</button>`).join('')}
+      <div class="dots">${PAGES.map((_, i) => `<i class="${n.page === i ? 'sel' : ''}"></i>`).join('')}</div></div>`;
+  const content = k === 'alles'
+    ? `<div class="${P ? 'g4' : 'g2'}">${PRIORITY.map(id => rcard(id, 'm', { nav: `${d}.page.${PAGES.findIndex(p => p[0] === areaOf(id))}` })).join('')}</div>`
+    : areaDetail(k, d, false);
+  return { tabs, content };
+}
+const areaOf = id => ['fresh','gray'].includes(id) ? 'water' : ['indoor','outdoor','fridge','freezer'].includes(id) ? 'klimaat' : 'energie';
+function C_panel() {
+  const d = 'panel', { tabs, content } = C_pages(d), c = now();
+  return `<div class="C-p">
+      <aside class="dock"><div class="dclock"><span class="time">${c.time}</span><span class="date">${c.date}</span><span style="margin-left:auto">${dot()}</span></div>
+        <div class="dlbl">Bediening</div>${ctl('pump', 'xl')}${ctl('boiler', 'xl')}
+        <div class="future">Ruimte voor toekomstige bediening</div></aside>
+      <main>${banner()}${tabs}<div class="pages" data-swipe="${d}" data-scroll="C-panel-${S.nav[d].page}">${content}<div class="swipehint">← swipe tussen pagina's →</div></div></main>
+    </div>`;
+}
+function C_phone() {
+  const d = 'phone', { tabs, content } = C_pages(d);
+  return `<div class="ph">${phHead('Lars')}${banner()}${tabs}
+      <div class="phscroll" data-swipe="${d}" data-scroll="C-phone-${S.nav[d].page}">${content}</div>
+      <div class="cdock dock">${ctl('pump', 'row')}${ctl('boiler', 'row')}</div></div>`;
+}
+
+const VARIANTS = {
+  A: { name: 'Overview + tabs', panel: A_panel, phone: A_phone,
+       hyp: 'A · One overview ordered by priority (tier 1 big, tier 3 a small strip). Fixed tabs lead to Water, Klimaat and Energie screens: a side rail on the Panel, a bottom tab bar on a Phone. Tap a card to jump to its area.' },
+  B: { name: 'Everything on one screen', panel: B_panel, phone: B_phone,
+       hyp: 'B · No navigation at all. Everything sits on one screen, grouped by area (Water, Klimaat, Energie), with the controls inside their area. Tap an area header for its details as an overlay. Phone: one scrolling page.' },
+  C: { name: 'Controls docked + swipe', panel: C_panel, phone: C_phone,
+       hyp: 'C · The water pump and boiler sit in a fixed dock that never moves (left on the Panel, at the bottom in thumb reach on a Phone). Readings are pages you swipe or tap through: Alles, Water, Klimaat, Energie.' },
+};
+
+/* ---------------- behaviour ---------------- */
+function command(dev, v) {
+  if (S.sim.offline) return;
+  const c = S[dev];
+  c.target = v; c.status = 'pending'; c.seq++;
+  const seq = c.seq, willFail = S.sim.failNext;
+  if (willFail) S.sim.failNext = false;
+  render();
+  setTimeout(() => {
+    if (c.seq !== seq) return; // newest tap wins
+    if (willFail) { c.status = 'failed'; c.target = null; }
+    else { c.reported = v; c.status = 'confirmed'; c.target = null; if (dev === 'boiler') S.sim.unknown = false; }
+    render();
+  }, willFail ? 3000 : 900);
+}
+function reconnect() { S.sim.offline = false; S.restoredUntil = Date.now() + 2500; setTimeout(render, 2600); render(); }
+
+let swallowClick = false;
+document.addEventListener('click', e => {
+  if (swallowClick) return;
+  const a = e.target.closest('[data-act]');
+  if (a) { if (a.disabled) return; if (a.dataset.act === 'retry') return reconnect(); const [dev, v] = a.dataset.act.split(':'); return command(dev, v); }
+  const n = e.target.closest('[data-nav]');
+  if (!n || n.dataset.nav === 'none') return;
+  const [d, key, val] = n.dataset.nav.split('.'), st = S.nav[d];
+  if (key === 'tab') st.tab = val;
+  else if (key === 'sheet') st.sheet = val === 'close' ? null : val;
+  else if (key === 'page') st.page = +val;
+  render();
+});
+let sw = null;
+document.addEventListener('pointerdown', e => { const p = e.target.closest('[data-swipe]'); sw = p ? { x: e.clientX, y: e.clientY, d: p.dataset.swipe } : null; });
+document.addEventListener('pointerup', e => {
+  if (!sw) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y, d = sw.d; sw = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    S.nav[d].page = Math.max(0, Math.min(PAGES.length - 1, S.nav[d].page + (dx < 0 ? 1 : -1)));
+    swallowClick = true; setTimeout(() => swallowClick = false, 0);
+    render();
+  }
+});
+addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') cycle(-1);
+  if (e.key === 'ArrowRight') cycle(1);
+});
+
+/* ---------------- prototype chrome ---------------- */
+function cycle(dir) {
+  const ks = Object.keys(VARIANTS);
+  S.variant = ks[(ks.indexOf(S.variant) + dir + ks.length) % ks.length];
+  resetNav(); syncURL(); render();
+}
+function syncURL() {
+  const p = new URLSearchParams(location.search);
+  p.set('variant', S.variant); p.set('device', S.device); p.set('data', S.data);
+  try { history.replaceState(null, '', '?' + p); } catch (_) {}
+}
+function resolvedDevice() {
+  const W = innerWidth, H = innerHeight;
+  const realPhone = W <= 600, realPanel = !realPhone && W <= 1100 && H <= 720;
+  const dev = S.device !== 'auto' ? S.device : realPhone ? 'phone' : realPanel ? 'panel' : 'both';
+  return { dev, bleed: (dev === 'phone' && realPhone) || (dev === 'panel' && realPanel) };
+}
+function layout() {
+  const { dev, bleed } = resolvedDevice();
+  document.body.classList.add('ready');
+  document.body.classList.toggle('bleed', bleed);
+  $('#panelWrap').hidden = dev === 'phone';
+  $('#phoneWrap').hidden = dev === 'panel';
+  const pf = $('#panelFrame'), qf = $('#phoneFrame'), ph = $('#panelHolder'), qh = $('#phoneHolder');
+  if (bleed) {
+    if (dev === 'phone') { Object.assign(qf.style, { width: innerWidth + 'px', height: innerHeight + 'px', transform: 'none' }); Object.assign(qh.style, { width: innerWidth + 'px', height: innerHeight + 'px' }); }
+    else { pf.style.transform = 'none'; Object.assign(ph.style, { width: '1024px', height: '600px' }); }
+    return;
+  }
+  Object.assign(qf.style, { width: '390px', height: '844px' });
+  const availH = innerHeight - $('#info').offsetHeight - 50 - $('#bar').offsetHeight - 24;
+  const availW = innerWidth - 40;
+  const PW = 1048, PH = 624, QW = 408, QH = 862, GAP = 40;
+  let s = dev === 'both' ? Math.min(1, (availW - GAP) / (PW + QW), availH / Math.max(PH, QH))
+        : dev === 'panel' ? Math.min(1, availW / PW, availH / PH)
+        : Math.min(1, availW / QW, availH / QH);
+  s = Math.max(s, 0.3);
+  pf.style.transform = qf.style.transform = `scale(${s})`;
+  Object.assign(ph.style, { width: 1024 * s + 'px', height: 600 * s + 'px' });
+  Object.assign(qh.style, { width: 390 * s + 'px', height: 844 * s + 'px' });
+  $$('.scaleNote').forEach(el => el.textContent = s < 0.999 ? `· shown at ${Math.round(s * 100)}%` : '');
+}
+function navStr(n) {
+  if (S.variant === 'A') return n.tab;
+  if (S.variant === 'B') return n.sheet ? 'sheet:' + n.sheet : 'main';
+  return 'page:' + PAGES[n.page][0];
+}
+function updateBar() {
+  const { dev } = resolvedDevice();
+  $('#vlabel').textContent = S.collapsed ? S.variant : `${S.variant} · ${VARIANTS[S.variant].name}`;
+  $('#hyp').textContent = VARIANTS[S.variant].hyp;
+  $$('[data-dev]').forEach(b => b.classList.toggle('sel', b.dataset.dev === dev));
+  $$('[data-data]').forEach(b => b.classList.toggle('sel', b.dataset.data === S.data));
+  $$('[data-sim]').forEach(i => i.checked = S.sim[i.dataset.sim]);
+  const cs = c => `${c.status === 'pending' ? '→' + LAB[c.target] : (LAB[c.reported] || 'Onbekend')} (${c.status})`;
+  $('#bstate').textContent = `variant=${S.variant} device=${dev} data=${S.data} | pump ${cs(S.pump)} | boiler ${cs(S.boiler)} | connection ${S.sim.offline ? 'LOST' : 'ok'} | panel ${navStr(S.nav.panel)} | phone ${navStr(S.nav.phone)}`;
+  $('#bar').classList.toggle('collapsed', S.collapsed);
+  $('#tog').textContent = S.collapsed ? '+' : '–';
+}
+function render() {
+  const scroll = {};
+  $$('[data-scroll]').forEach(el => scroll[el.dataset.scroll] = el.scrollTop);
+  const V = VARIANTS[S.variant];
+  const pf = $('#panelFrame'), qf = $('#phoneFrame');
+  pf.innerHTML = V.panel();
+  qf.innerHTML = V.phone();
+  [pf, qf].forEach(f => f.classList.toggle('offline', S.sim.offline));
+  $$('[data-scroll]').forEach(el => { if (scroll[el.dataset.scroll]) el.scrollTop = scroll[el.dataset.scroll]; });
+  updateBar();
+}
+
+$('#prev').onclick = () => cycle(-1);
+$('#next').onclick = () => cycle(1);
+$('#tog').onclick = () => { S.collapsed = !S.collapsed; updateBar(); layout(); };
+$$('[data-dev]').forEach(b => b.onclick = () => { S.device = b.dataset.dev; syncURL(); layout(); updateBar(); });
+$$('[data-data]').forEach(b => b.onclick = () => { S.data = b.dataset.data; syncURL(); render(); });
+$$('[data-sim]').forEach(i => i.onchange = () => {
+  const k = i.dataset.sim;
+  if (k === 'offline' && !i.checked) return reconnect();
+  S.sim[k] = i.checked;
+  if (k === 'unknown') Object.assign(S.boiler, i.checked ? { reported: null, status: 'unknown', target: null } : { reported: '50', status: 'confirmed', target: null });
+  render();
+});
+addEventListener('resize', layout);
+setInterval(render, 30000);
+
+// Optional deep links into a state, e.g. ?sim=offline,stale,unknown,failed&nav=water
+(params.get('sim') || '').split(',').forEach(k => {
+  if (k === 'offline' || k === 'stale') S.sim[k] = true;
+  if (k === 'unknown') { S.sim.unknown = true; Object.assign(S.boiler, { reported: null, status: 'unknown' }); }
+  if (k === 'failed') S.pump.status = 'failed';
+  if (k === 'pending') Object.assign(S.boiler, { target: '70', status: 'pending' });
+});
+const deep = params.get('nav');
+if (AREA_LABEL[deep]) ['panel','phone'].forEach(d => {
+  if (S.variant === 'A') S.nav[d].tab = deep;
+  if (S.variant === 'B') S.nav[d].sheet = deep;
+  if (S.variant === 'C') S.nav[d].page = PAGES.findIndex(p => p[0] === deep);
+});
+if (resolvedDevice().bleed) S.collapsed = true;
+render();
+layout();
+</script>
+</body>
+</html>

@@ -6,6 +6,9 @@
 <title>PROTOTYPE · Visual direction</title>
 <!--
   PROTOTYPE: throwaway. Lives on branch prototype/visual-direction only; never merge.
+  REVIEW COPY on branch prototype/review-bundle (for "Review the prototypes on the real Panel and a Phone"):
+  Nunito is self-hosted from fonts/ (no internet needed; variants 1 and 3 fall back to system fonts here), and the
+  stage stays hidden until layout() has measured the window, as in area-screens.html, so it goes full-screen on a Phone.
 
   Question (wayfinder ticket "Visual direction", map "Dashboard UX redesign spec"):
     What does the Dashboard look like? Light and/or dark theme; palette, typography and icon style;
@@ -25,8 +28,7 @@
   Deep links also: &device=both|panel|phone, &data=today, &sim=offline,stale,unknown,failed,pending,caution,alarm,pumplong, &nav=water|klimaat|energie.
 
   Stub data only: no MQTT, nothing is sent to Lars. Controls follow the decided control states.
-  Fonts load from Google Fonts. Without internet (the Panel at most Pitches) they fall back to system fonts;
-  the real build would bundle the chosen font.
+  Fonts: this review copy loads Nunito from fonts/ (the original loads all four families from Google Fonts).
 
   Run: double-click this file. To judge it on the Panel or a Phone, serve the public/ folder
   (e.g. `npx serve public`) and open /prototypes/visual-direction.html from that device; it goes full-screen by itself.
@@ -35,9 +37,7 @@
   timing left to "Night behaviour"); one colour per Area kept; the polar bear as the logo; sizes readable as they are.
   See the resolution comment on "Visual direction".
 -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<link href="fonts/nunito.css" rel="stylesheet">
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
@@ -49,6 +49,9 @@
   #info { padding: 10px 16px 0; font-size: 13px; color: #2b2f33; text-align: center; }
   #info b { background: #111; color: #fff; padding: 1px 6px; border-radius: 4px; letter-spacing: .05em; }
   #hyp { font-size: 14px; margin: 6px auto 0; max-width: 1100px; font-weight: 600; }
+  /* Review copy: hidden until the first layout() has measured the window (ported from area-screens.html): the unscaled
+     1024 px Panel frame would otherwise make a Phone browser zoom out to fit it, and the page would never see a Phone-sized window. */
+  body:not(.ready) #stage { display: none; }
   #stage { display: flex; gap: 40px; justify-content: center; align-items: flex-start; padding: 14px 16px; }
   body.gallery #stage { padding-bottom: 200px; }
   .dev { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
@@ -886,6 +889,7 @@ const distScale = m => (154 / 271) * (0.6 / m);
 function layout() {
   const { dev, bleed } = resolvedDevice();
   const gal = S.view === 'states';
+  document.body.classList.add('ready');
   document.body.classList.toggle('bleed', bleed);
   document.body.classList.toggle('gallery', gal);
   $('#panelWrap').hidden = gal || dev === 'phone';
