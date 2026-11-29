@@ -24,8 +24,8 @@
     C Uitklap : the tapped card opens up and holds the chart. Panel: the open card on top, the others in a row below.
                 Phone: an accordion; the chart opens where you tapped.
 
-  Extra axes: &pair=one|two (Binnen+Buiten and Koelkast+Vriezer as two lines on one chart, or two charts stacked on one
-  time axis), &theme=light|dark|system, &device=both|panel|phone, &data=all|today, &dist=60|150|300 (Panel at a distance),
+  Extra axes: &pair=mixed|one|two (Binnen+Buiten and Koelkast+Vriezer as two lines on one chart, or two charts stacked on
+  one time axis; "mixed", decided, stacks only Koelkast+Vriezer), &theme=light|dark|system, &device=both|panel|phone, &data=all|today, &dist=60|150|300 (Panel at a distance),
   &nav=home|water|klimaat|energie, &sel=fresh|gray|inout|koel|pressure|leisure|solar|shore|starter|gas, &range=24|7,
   &sim=offline,stale,unknown,failed,pending,caution,alarm,sensorbatt,pumplong.
 
@@ -35,6 +35,11 @@
 
   Run: double-click this file. To judge it on the Panel or a Phone, serve the public/ folder (e.g. `npx serve public`)
   and open /prototypes/area-screens.html from that device; at Panel or Phone size it goes full-screen by itself.
+
+  Verdict: A Onder, as prototyped. Pairs "mixed": Binnen+Buiten share one chart, Koelkast+Vriezer stack two charts on one
+  time axis. Humidity through a "Temperatuur / Vocht" switch on the Binnen+Buiten chart. Walstroom hatches "niet aangesloten"
+  and shades no past Let op. Tapping a Reading's card on the Overview opens its Area charting that Reading.
+  See the resolution comment on "Area screens with History on Panel and Phone".
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -434,7 +439,7 @@
     <span class="grp"><button data-dev="both">Both</button><button data-dev="panel">Panel</button><button data-dev="phone">Phone</button></span>
     <span class="grp"><button data-data="all">All sensors (future)</button><button data-data="today">Today's sensors</button></span>
     <span class="dim2">Pairs:</span>
-    <span class="grp"><button data-pair="one">One chart</button><button data-pair="two">Stacked</button></span>
+    <span class="grp"><button data-pair="mixed">Mixed (decided)</button><button data-pair="one">One chart</button><button data-pair="two">Stacked</button></span>
     <span class="dim2">Panel seen from:</span>
     <span class="grp"><button data-dist="off">fit</button><button data-dist="60">60 cm</button><button data-dist="150">1,5 m</button><button data-dist="300">3 m</button></span>
   </div>
@@ -658,7 +663,7 @@ const S = {
   device: pick('device', ['both', 'panel', 'phone'], 'auto'),
   data: params.get('data') === 'today' ? 'today' : 'all',
   dist: pick('dist', ['off', '60', '150', '300'], 'off'),
-  pair: pick('pair', ['one', 'two'], 'one'),
+  pair: pick('pair', ['mixed', 'one', 'two'], 'mixed'),
   sim: { offline: false, failNext: false, stale: false, unknown: false, caution: false, alarm: false, sensorBatt: false, pumpLong: false },
   pump:   { reported: 'off', target: null, status: 'confirmed', seq: 0, since: NOW - 95 * MIN },
   boiler: { reported: '50',  target: null, status: 'confirmed', seq: 0, since: NOW - 130 * MIN },
@@ -882,6 +887,8 @@ function heroCard(area, d, key) {
 
 /* ---------------- Area screens: the chart's frame ---------------- */
 const seriesIds = (d, key) => CH[key].hum && S.hum[d] ? CH[key].hum : CH[key].series;
+// Decided: Binnen+Buiten share one chart; Koelkast+Vriezer stack two charts on one time axis ("mixed")
+const stacked = key => S.pair === 'two' || (S.pair === 'mixed' && key === 'koel');
 const swatch = j => `<svg class="sw" viewBox="0 0 22 8"><line x1="2" y1="4" x2="20" y2="4" ${j ? 'stroke-dasharray="5 4" stroke-linecap="butt"' : ''}/></svg>`;
 function minMax(a, range) {
   if (!a) return null;
@@ -892,7 +899,7 @@ function minMax(a, range) {
 function chartBox(d, area, key, o = {}) {
   const wrap = (inner, cls = '') => o.bare ? `<div class="chartin ${cls}">${inner}</div>` : `<div class="card chartcard ${cls}" data-area="${area}">${inner}</div>`;
   if (!key) return wrap(`<div class="chead"><div class="ttl">Verloop</div></div><div class="cempty">Nog geen verloop: ${AREA_LABEL[area]} heeft nog geen sensoren</div>`);
-  const c = CH[key], ids = seriesIds(d, key), range = S.range[d], pairOne = ids.length > 1 && S.pair === 'one';
+  const c = CH[key], ids = seriesIds(d, key), range = S.range[d], pairOne = ids.length > 1 && !stacked(key);
   const mm = ids.map((id, j) => {
     const m = minMax(hist(id), range); if (!m) return '';
     const name = ids.length > 1 ? `${pairOne ? swatch(j) : ''}<b>${R[id].label}</b>` : '';
@@ -1012,7 +1019,7 @@ function drawChart(el) {
   const d = el.dataset.plot, key = el.dataset.key, W = el.offsetWidth, Hh = el.offsetHeight;
   if (!W || !Hh) return;
   const c = CH[key], ids = seriesIds(d, key), range = S.range[d], P = d === 'panel';
-  const two = ids.length > 1 && S.pair === 'two', strips = c.strips || [];
+  const two = ids.length > 1 && stacked(key), strips = c.strips || [];
   const L = P ? 44 : 42, Rr = 6, Tp = 8, B = 20, SH = P ? 15 : 13, SG = 5, uid = ++UID;
   const t1 = NOW, t0 = NOW - (range === '24' ? 24 : 168) * HOUR, pw = W - L - Rr;
   const X = t => L + (Math.max(t0, Math.min(t1, t)) - t0) / (t1 - t0) * pw;
@@ -1033,9 +1040,8 @@ function drawChart(el) {
   panels.forEach(p => {
     // past Warnings shaded behind the line
     p.g.forEach(id => ['caution', 'alarm'].forEach(lvl => bandsOf(id).filter(b => b.lvl === lvl && b.t1 > t0).forEach(b => s += rect(X(b.t0), X(b.t1), p.y0, p.y1, lvl === 'alarm' ? 'ba' : 'bc'))));
-    if (c.shore) {     // not connected: hatched; a drop while connected is a Let op until power returns, "Gezien" or 12 h
+    if (c.shore) {     // decided: not connected is hatched, and no past Let op is shaded on the Walstroom chart
       const sh = SHORE.filter(iv => iv.t1 > t0 - DAY);
-      sh.forEach((iv, j) => { if (!isFinite(iv.t1) || iv.t1 >= t1) return; const back = sh[j + 1] ? sh[j + 1].t0 : t1; s += rect(X(iv.t1), X(Math.min(back, iv.t1 + 12 * HOUR)), p.y0, p.y1, 'bc'); });
       let from = t0; sh.forEach(iv => { if (iv.t0 > from) { s += rect(X(from), X(iv.t0), p.y0, p.y1, '', `fill="url(#h${uid})"`); if (X(iv.t0) - X(from) > 120) s += `<text class="hl" x="${(X(from) + X(iv.t0)) / 2}" y="${p.y0 + 16}" text-anchor="middle">niet aangesloten</text>`; } from = Math.max(from, iv.t1); });
       if (from < t1) s += rect(X(from), X(t1), p.y0, p.y1, '', `fill="url(#h${uid})"`);
     }
