@@ -54,6 +54,10 @@ _Avoid_: Meter, probe, device
 A value measured in Lars at a known moment, such as a tank level or a temperature.
 _Avoid_: Sensor value, measurement, meting
 
+**History**:
+The past Readings and Appliance states Lars keeps, as charted on an Area screen. Labelled "Verloop" on screen.
+_Avoid_: Trend, log, chart, geschiedenis
+
 **Command**:
 What the Dashboard sends Lars to put an Appliance in a position, such as the boiler to 70°. Only a tap sends one; opening or reconnecting the Dashboard never does.
 _Avoid_: Action, instruction, opdracht
