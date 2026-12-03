@@ -36,7 +36,10 @@
   Run: double-click this file. To judge it on the Panel or a Phone, serve the public/ folder (e.g. `npx serve public`)
   and open /prototypes/settings-screen.html from that device; at Panel or Phone size it goes full-screen by itself.
 
-  Verdict: still open.
+  Verdict: B Per apparaat, as prototyped, reached by a gear beside the connection dot (&entry=gear). Phone line 1
+  ("Pinnen kies je op het scherm in Lars."), 0 V note 1. Picking the Pin the same Appliance's other Position uses swaps
+  the two. The Panel's ~1 min return to the Overview also leaves Settings, dropping an unsaved draft. The page now opens
+  on the verdict. See the resolution comment on "Settings screen on the Panel and a Phone".
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -841,13 +844,13 @@ const NOTES = [
 ];
 
 const S = {
-  v: pick('variant', ['A', 'B', 'C'], 'A'),
+  v: pick('variant', ['A', 'B', 'C'], 'B'),
   theme: pick('theme', ['light', 'dark', 'system'], 'light'),
   device: pick('device', ['both', 'panel', 'phone'], 'auto'),
   data: 'today',                             // Settings lists only fitted Sensors, so the Overview shows today's too
   dist: 'off',
   pair: 'mixed',
-  entry: pick('entry', ['item', 'gear'], 'item'),
+  entry: pick('entry', ['item', 'gear'], 'gear'),
   hint: +pick('hint', ['1', '2', '3'], '1'),
   note: +pick('note', ['1', '2', '3'], '1'),
   sim: { offline: false, failNext: false, stale: false, unknown: false, caution: false, alarm: false, sensorBatt: false, pumpLong: false,
