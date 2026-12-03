@@ -1,0 +1,1827 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PROTOTYPE · Settings screen</title>
+<!--
+  PROTOTYPE: throwaway. Lives on branch prototype/settings-screen only; never merge.
+
+  Question (wayfinder ticket "Settings screen on the Panel and a Phone", map "Settings screen and pin service spec"):
+    How does Settings ("Instellingen") look and behave on the Panel (1024×600 landscape touch) and on a Phone? Where it
+    sits in the navigation; how the Pin mapping shows and how the Panel edits it (a Pin per Position, the relay kind,
+    one Opslaan per Appliance, the confirm dialog, the save's states); the read-only view on a Phone and its one quiet
+    line; how status shows for every Sensor and Appliance, grouped by the program it reaches Lars through.
+
+  Plan: three structurally different Settings screens, switchable via ?variant=A|B|C (or the arrows / arrow keys), inside
+  the decided shell (rail on the Panel, tab bar on a Phone) and "IJsbeer" style, next to the decided Overview and Area
+  screens (copied from prototype/area-screens, variant A only).
+    A Lijst        : one scrolling page. "Pinnen" first, a card per Appliance with a native <select> per Position;
+                     "Status" below it, a card per program with a row per Sensor or Appliance; the version at the foot.
+    B Per apparaat : list and detail. Every Sensor and Appliance is a row in one list grouped by program; the selected
+                     row fills the right pane. An Appliance's Pins are chosen in its detail, from a grid of Pin buttons.
+                     Phone: the list, and a tap opens the detail.
+    C Bedrading    : two tabs, "Status" (one compact table) and "Pinnen", which draws the Pi's 40-pin header as it sits
+                     on the board: tap a Position, then the Pin it's wired to. Phone: the header drawn upright.
+
+  Extra axes: &entry=item|gear (Settings as a fifth rail item and tab, or a gear by the connection dot),
+  &hint=1|2|3 (the Phone's line), &note=1|2|3 (the note under 0 V), &theme=light|dark|system, &device=both|panel|phone,
+  &nav=instellingen|home|water|klimaat|energie, &item=pump|boiler|indoor|outdoor|fridge|freezer|fresh|dash (B),
+  &ctab=status|pinnen (C), &sim=offline,pinsdown,z2mdown,fresh,pinbusy,savefail,savepinfail,pumpon,stale,sensorbatt,clock,oldcopy.
+
+  Stub data only: no MQTT, nothing is sent to Lars. Saving "applies" after ~1 s, or fails after ~5 s when simulated.
+  The Panel frame is the Dashboard on localhost (it edits); the Phone frame is read-only. The build uses a real <dialog>;
+  here it's drawn inside the Panel's frame. Fonts load from Google Fonts; offline they fall back to system fonts.
+
+  Run: double-click this file. To judge it on the Panel or a Phone, serve the public/ folder (e.g. `npx serve public`)
+  and open /prototypes/settings-screen.html from that device; at Panel or Phone size it goes full-screen by itself.
+
+  Verdict: still open.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: #b9bfc5; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  button { font: inherit; color: inherit; }
+
+  /* ---------- prototype chrome (not part of the design) ---------- */
+  #info { padding: 10px 16px 0; font-size: 13px; color: #2b2f33; text-align: center; }
+  #info b { background: #111; color: #fff; padding: 1px 6px; border-radius: 4px; letter-spacing: .05em; }
+  #hyp { font-size: 14px; margin: 6px auto 0; max-width: 1150px; font-weight: 600; }
+  /* Hidden until the first layout() has measured the window: the unscaled 1024 px Panel frame would otherwise make a
+     Phone browser zoom out to fit it, and the page would never see a Phone-sized window. */
+  body:not(.ready) #stage { display: none; }
+  #stage { display: flex; flex-wrap: wrap; gap: 40px; justify-content: center; align-items: flex-start; padding: 14px 16px; }
+  .dev { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; max-width: 100%; }
+  .dev[hidden] { display: none; }
+  .devlabel { font-size: 12px; color: #2b2f33; font-weight: 600; }
+  .devlabel span { font-weight: 400; color: #444; }
+  .devlabel .fit { font-style: normal; font-weight: 700; }
+  .devlabel .fit.ok { color: #17663f; } .devlabel .fit.bad { color: #a3221a; }
+  .holder { position: relative; margin: 10px; }
+  .frame { position: absolute; top: 0; left: 0; transform-origin: 0 0; overflow: hidden;
+           background: var(--bg); color: var(--ink); font-family: var(--font);
+           user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .frame.panel { width: 1024px; height: 600px; border-radius: 4px; box-shadow: 0 0 0 12px #1a1a1a, 0 14px 40px 12px rgba(0,0,0,.3); }
+  .frame.phone { width: 390px; height: 844px; border-radius: 30px; box-shadow: 0 0 0 9px #1a1a1a, 0 14px 40px 9px rgba(0,0,0,.3); }
+  body.bleed #info, body.bleed .devlabel { display: none; }
+  body.bleed #stage { padding: 0; gap: 0; display: block; }
+  body.bleed .holder { margin: 0; }
+  body.bleed .frame { border-radius: 0; box-shadow: none; }
+
+  #bar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 100;
+         background: #111; color: #f2f2f2; border-radius: 14px; padding: 8px 10px; font: 13px system-ui, sans-serif;
+         box-shadow: 0 6px 24px rgba(0,0,0,.45); max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 7px; }
+  #bar .brow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #bar button { background: #2a2a2a; border: 1px solid #444; color: #f2f2f2; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  #bar .grp { display: inline-flex; gap: 0; }
+  #bar .grp button { border-radius: 0; margin-left: -1px; }
+  #bar .grp button:first-child { border-radius: 8px 0 0 8px; }
+  #bar .grp button:last-child { border-radius: 0 8px 8px 0; }
+  #bar .grp button.sel { background: #f2f2f2; color: #111; }
+  #vlabel { font-weight: 700; min-width: 120px; text-align: center; }
+  #bar label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+  #bar .dim2 { color: #999; }
+  #bar .bstate { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #bdbdbd; text-align: center; }
+  #bar .sep { width: 1px; height: 22px; background: #444; }
+  #bar.collapsed .full { display: none; }
+  #bar.collapsed #vlabel { min-width: 0; }
+  body.bleed #bar { top: 6px; bottom: auto; left: auto; right: 6px; transform: none; opacity: .93; }
+  body.bleed.on-panel #bar { top: auto; bottom: 6px; left: 6px; right: auto; }   /* the Panel's banners sit top right */
+
+  /* =====================================================================
+     "IJsbeer" tokens (decided in "Visual direction")
+     ===================================================================== */
+  .frame { --font: "Nunito", system-ui, sans-serif; --lbl-size: 16px; --r: 22px; --gap: 12px; --pad: 14px;
+    --xl: 68px; --l: 44px; --m: 32px; --s: 20px; --rail-w: 140px; }
+  .frame.phone { --xl: 60px; --l: 40px; --m: 30px; --s: 19px; }
+  .frame[data-theme="light"] { --bg: #e6eef5; --surface: #fff; --surface2: #eef3f8; --line: #dae5ee; --grid: #e4ecf3; --ink: #12263a; --mute: #5a7085; --faint: #a7b8c7;
+    --on: #1f6ae0; --on-ink: #fff; --on-soft: #e2edfd; --caution: #f4a300; --caution-ink: #3a2700; --alarm: #dc2f2f; --alarm-ink: #fff; --ok: #1fa565;
+    --shadow: 0 1px 2px rgba(18,38,58,.06), 0 8px 22px rgba(18,38,58,.08); --cborder: 0;
+    --rail-bg: #fff; --rail-ink: #2c4359; --conn-bg: #12263a; --conn-ink: #fff;
+    --a-water: #1f6ae0; --a-water-s: #e2edfd; --a-klimaat: #0e9a94; --a-klimaat-s: #dcf3f1; --a-energie: #6f52e6; --a-energie-s: #ebe6fd; }
+  .frame[data-theme="dark"] { --bg: #0d1722; --surface: #162332; --surface2: #1d2c3c; --line: #273a4d; --grid: #1f3042; --ink: #e8f1f9; --mute: #93a8bc; --faint: #4e6175;
+    --on: #5e9cff; --on-ink: #04122a; --on-soft: rgba(94,156,255,.16); --caution: #ffba3a; --caution-ink: #2b1c00; --alarm: #ff5b5b; --alarm-ink: #1a0000; --ok: #2f9e6c;
+    --shadow: none; --cborder: 1px solid var(--line);
+    --rail-bg: #111d2a; --rail-ink: #c9d7e4; --conn-bg: #2a3b4e; --conn-ink: #fff;
+    --a-water: #5e9cff; --a-water-s: rgba(94,156,255,.16); --a-klimaat: #2cc7bf; --a-klimaat-s: rgba(44,199,191,.15); --a-energie: #9d88ff; --a-energie-s: rgba(157,136,255,.16); }
+  .frame [data-area="water"]   { --area: var(--a-water);   --area-s: var(--a-water-s); }
+  .frame [data-area="klimaat"] { --area: var(--a-klimaat); --area-s: var(--a-klimaat-s); }
+  .frame [data-area="energie"] { --area: var(--a-energie); --area-s: var(--a-energie-s); }
+
+  /* =====================================================================
+     Shared widgets (as decided in "Visual direction")
+     ===================================================================== */
+  .ic { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .bear { fill: currentColor; display: block; flex: none; }
+  .card { background: var(--surface); border: var(--cborder); border-radius: var(--r); box-shadow: var(--shadow);
+          padding: 14px 16px; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+  .card.tap { cursor: pointer; }
+  /* Warnings ring the card. An outline, so it stacks with a selected card's own look. */
+  .card.w-caution { outline: 3px solid var(--caution); }
+  .card.w-alarm { outline: 3px solid var(--alarm); }
+  .lbl { display: flex; align-items: center; gap: 7px; font-size: var(--lbl-size); font-weight: 700; color: var(--mute); line-height: 1.15; min-width: 0; }
+  .lbl .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lbl .ic { width: 34px; height: 34px; padding: 7px; border-radius: 50%; background: var(--area-s, var(--surface2)); color: var(--area, var(--ink)); }
+  .val { font-family: var(--font); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; letter-spacing: -.01em; }
+  .unit { font-size: .55em; margin-left: .04em; color: var(--mute); letter-spacing: 0; }
+  .age { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: var(--mute); font-weight: 600; }
+  .age .ic { width: 15px; height: 15px; }
+  .extra { font-size: 14px; color: var(--mute); font-weight: 600; }
+  .nosensor { color: var(--faint); font-size: 15px; font-weight: 700; }
+  .card.planned { background: transparent; border: 2px dashed var(--faint); box-shadow: none; }
+  .dim .val, .dim .lvl, .dim .extra { opacity: .4; }
+  .dimw { opacity: .45; }
+  .frame.offline .val, .frame.offline .lvl, .frame.offline .tankv, .frame.offline .extra, .frame.offline .wmark { opacity: .4; }
+
+  .go { position: absolute; top: 10px; right: 9px; width: 24px; height: 24px; border-radius: 50%; background: var(--surface2); display: flex; align-items: center; justify-content: center; color: var(--mute); }
+  .go .ic { width: 14px; height: 14px; stroke-width: 2.8; }
+  .strip .go, .list .go { top: 50%; transform: translateY(-50%); }
+  .card.tap > .rd > .lbl, .card.tap > .multi > .rd:last-child > .lbl, .card.tap > .rd.s { padding-right: 28px; }
+  .ph .card.tap > .multi > .rd:first-child > .lbl { padding-right: 24px; }
+  .card.tap:has(.tank) { padding-right: 44px; }
+  .card.tap > .rd.tank > .lbl { padding-right: 0; }
+  .lcol { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .rd { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .rd .vline { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; row-gap: 4px; }
+  .rd.xl .val { font-size: var(--xl); } .rd.l .val { font-size: var(--l); } .rd.m .val { font-size: var(--m); } .rd.s .val { font-size: var(--s); }
+  .multi { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .multi .rd .val { font-size: calc(var(--m) * .72); }
+  .multi .lbl, .sub .lbl { letter-spacing: .03em; }
+  .multi .lbl .ic, .sub .lbl .ic { display: none; }
+  .ph .multi { grid-template-columns: 1fr; gap: 8px; }
+  .ph .multi .rd .val { font-size: calc(var(--m) * .85); }
+  .sub { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
+  .rd.s { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+  .rd.s .vline { justify-content: flex-end; gap: 8px; flex-wrap: nowrap; flex: none; }
+  .rd.s .lbl .ic { width: 28px; height: 28px; padding: 6px; }
+
+  .lvl { position: relative; height: 14px; border-radius: 999px; background: var(--area-s, var(--surface2)); overflow: hidden; flex: none; }
+  .lvl i { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p) * 1%); background: var(--area, var(--on)); border-radius: inherit; }
+  .lvl.caution i, .tankv.caution i { background: var(--caution) !important; }
+  .lvl.alarm i, .tankv.alarm i { background: var(--alarm) !important; }
+  .rd.tank { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto 1fr auto; column-gap: 16px; row-gap: 6px; align-items: end; }
+  .rd.tank .lbl { align-self: start; }
+  .rd.tank .lvl { grid-column: 2; grid-row: 1 / -1; width: 74px; height: auto; min-height: 120px; align-self: stretch; border-radius: 18px; box-shadow: inset 0 0 0 2px var(--area-s, var(--surface2)); }
+  .rd.tank .lvl i { top: auto; width: 100%; height: calc(var(--p) * 1%); border-radius: 0; }
+  .rd.tank .lvl i::before, .tankv i::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: rgba(255,255,255,.35); }
+
+  .ctl { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+  .ctl .head { display: flex; justify-content: space-between; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+  .ctl .head .lbl { flex: 1 0 auto; }
+  .word { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 16px; color: var(--mute); white-space: nowrap; }
+  .word .ic { width: 17px; height: 17px; }
+  .isOn .word { color: var(--on); }
+  .isOn .word.pend, .isOn .word.lock { color: var(--mute); }
+  .isOn .word:not(.pend):not(.lock) { background: var(--on); color: var(--on-ink); padding: 3px 13px; border-radius: 999px; }
+  .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .segs { display: flex; flex: 1; min-height: 0; background: var(--surface2); border-radius: 999px; padding: 5px; gap: 4px; }
+  .card.isOn .segs { background: var(--surface); }
+  .seg { flex: 1; min-height: 56px; border: 0; background: transparent; border-radius: 999px; font-family: var(--font); font-weight: 800; font-size: 20px; cursor: pointer; color: var(--mute); }
+  .seg.sel { color: var(--ink); background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.14), 0 4px 10px rgba(0,0,0,.07); }
+  .card.isOn .seg.sel:not(.on) { background: var(--surface2); }
+  .seg.sel.on { background: var(--on); color: var(--on-ink); }
+  .seg.pend { background-image: repeating-linear-gradient(-45deg, transparent 0 9px, color-mix(in srgb, currentColor 32%, transparent) 9px 18px) !important;
+              background-size: 200% 100% !important; animation: march 1.1s linear infinite; outline: 1.5px dashed currentColor; outline-offset: -3px; }
+  @keyframes march { to { background-position: -25.46px 0; } }
+  .seg:disabled { opacity: .35; cursor: not-allowed; }
+  .ctl.unk .segs { box-shadow: inset 0 0 0 2px var(--faint); background: transparent; }
+  .ctl.xl .seg { font-size: 28px; min-height: 84px; }
+  .ctl.l .seg { font-size: 22px; min-height: 62px; }
+  .ctl.m .segs, .ctl.s .segs { flex: none; }
+  .ctl.m .seg { font-size: 19px; min-height: 50px; }
+  .ctl.s .seg { font-size: 18px; min-height: 44px; }
+  .ctl.m, .ctl.s { gap: 8px; }
+  .home .ctl .segs { max-height: 150px; }
+  .card.isOn { background: var(--on-soft); }
+  .fail { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; border: 1.5px solid currentColor; border-radius: 14px; padding: 6px 12px; flex: none; }
+  .fail .ic { width: 17px; height: 17px; }
+
+  .wmark { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; font-size: 15px; font-weight: 700; min-width: 0; flex: none; line-height: 1.2; }
+  .card > .wmark { margin-top: auto; }
+  .wtag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 7px; border-radius: 999px; font-size: 14px; font-weight: 800; flex: none; }
+  .wtag .ic { width: 15px; height: 15px; stroke-width: 2.4; }
+  .wmark.caution .wtag { background: var(--caution); color: var(--caution-ink); }
+  .wmark.alarm .wtag { background: var(--alarm); color: var(--alarm-ink); }
+
+  .banner { flex: none; display: flex; align-items: center; gap: 12px; padding: 9px 14px; font-weight: 700; font-size: 16px; z-index: 3; min-height: 50px; border-radius: 16px; margin: 12px 14px 0; }
+  .banner .ic { width: 22px; height: 22px; }
+  .banner .bt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .banner .more { font-weight: 800; margin-left: 10px; }
+  .banner.conn { background: var(--conn-bg); color: var(--conn-ink); }
+  .banner.ok { background: var(--ok); color: #fff; }
+  .banner.alarm { background: var(--alarm); color: var(--alarm-ink); cursor: pointer; }
+  .banner button { margin-left: auto; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid currentColor; background: transparent; font-weight: 800; cursor: pointer; flex: none; font-family: var(--font); }
+  .cdot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); opacity: .85; display: inline-block; flex: none; }
+  .cdot.off { background: var(--faint); }
+
+  .g1, .g2 { display: grid; gap: var(--gap); }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g2 > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+  /* Panel shell: rail + main */
+  .A-p { position: absolute; inset: 0; display: flex; }
+  .rail { width: var(--rail-w); flex: none; background: var(--rail-bg); color: var(--rail-ink); display: flex; flex-direction: column; padding: 14px 12px; gap: 4px; border-right: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--ink); font-weight: 900; font-size: 22px; }
+  .brand .bear { width: 46px; }
+  .rclock { text-align: center; margin: 6px 0 8px; color: var(--ink); }
+  .rclock .time { font-weight: 800; font-size: 34px; font-variant-numeric: tabular-nums; line-height: 1; }
+  .rclock .date { font-size: 13px; opacity: .7; margin-top: 5px; font-weight: 600; }
+  .railitem { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: transparent; border: 0; text-align: center;
+              padding: 6px; border-radius: 18px; font-size: 15px; font-weight: 700; cursor: pointer; min-height: 78px; font-family: var(--font); color: var(--mute); }
+  .railitem .ic { width: 46px; height: 46px; padding: 11px; border-radius: 50%; background: var(--area-s, var(--surface2)); color: var(--area, var(--ink)); }
+  .railitem.sel { color: var(--ink); }
+  .railitem.sel .ic { background: var(--area, var(--ink)); color: var(--surface); }
+  .adot { position: absolute; width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--rail-bg); }
+  .adot.caution { background: var(--caution); } .adot.alarm { background: var(--alarm); }
+  .railitem .adot { top: 6px; left: 50%; margin-left: 12px; }
+  .rail .foot { margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .A-p main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .home { flex: 1; min-height: 0; display: grid; grid-template-rows: 1.5fr 1fr auto; gap: var(--gap); padding: var(--pad); }
+  .row3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--gap); min-height: 0; }
+  .row4 { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--gap); min-height: 0; }
+  .home .card { justify-content: center; }
+  .home .ctlcard { justify-content: stretch; }
+  .home .ctl.xl .segs { border-radius: 30px; } .home .ctl.xl .seg { border-radius: 25px; }
+  .strip .card { padding-top: 10px; padding-bottom: 10px; }
+  .area { flex: 1; min-height: 0; overflow: auto; padding: var(--pad); }
+
+  /* Phone shell */
+  .ph { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .phhead { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 18px 10px; font-size: 24px; font-weight: 900; }
+  body:not(.bleed) .phhead { padding-top: 42px; }
+  .phhead .grow { flex: 1; }
+  .phhead .bear { width: 44px; }
+  .phscroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px 16px; display: flex; flex-direction: column; gap: var(--gap); }
+  .phscroll > * { flex: none; }
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .tabbar { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); color: var(--rail-ink); border-top: 1px solid var(--line); }
+  body:not(.bleed) .ph .tabbar { padding-bottom: 18px; }
+  .tab { position: relative; border: 0; background: none; padding: 10px 2px 8px; font-size: 13px; font-weight: 700; color: var(--mute); cursor: pointer;
+         display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 60px; font-family: var(--font); }
+  .tab .ic { width: 58px; height: 32px; padding: 5px 16px; border-radius: 999px; }
+  .tab.sel { color: var(--ink); }
+  .tab.sel .ic { background: var(--area-s, var(--on-soft)); color: var(--area, var(--on)); }
+  .tab .adot { top: 5px; left: 50%; margin-left: 14px; border-color: var(--surface); }
+
+  /* =====================================================================
+     Area screens: cards (shared by all three variants)
+     ===================================================================== */
+  .acard { gap: 8px; }
+  .acard[data-sel] { cursor: pointer; }
+  .ar { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .arb { display: flex; gap: 12px; min-width: 0; flex: 1; }
+  .arm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .vv { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
+  .vv .val { font-size: var(--l); }
+  .dd { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .dd .sec { font-size: var(--s); font-weight: 800; line-height: 1.15; }
+  .dd .ln { font-size: 15px; font-weight: 700; color: var(--mute); line-height: 1.25; }
+  .dd .ago { display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 600; color: var(--mute); margin-top: 2px; }
+  .dd .ago .ic { width: 15px; height: 15px; }
+  .ar.stale .vv, .ar.stale .sec, .ar.stale .ln, .ar.stale .lvl, .ar.stale .tankv { opacity: .4; }
+  .ar .lvl { margin: 4px 0 2px; }
+  .tankv { position: relative; width: 46px; flex: none; align-self: stretch; min-height: 92px; border-radius: 14px; background: var(--area-s); overflow: hidden; }
+  .tankv i { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--p) * 1%); background: var(--area); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .pair > .ar + .ar { border-left: 1px solid var(--line); padding-left: 14px; }
+  .wstack { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
+  .acard.compact { padding: 12px 12px; }
+  .acard.compact .lbl { font-size: 15px; gap: 6px; }
+  .acard.compact .lbl .ic { width: 28px; height: 28px; padding: 6px; }
+  .acard.compact .vv .val { font-size: 36px; }
+  .acard.compact .dd .sec { font-size: 17px; }
+  .acard.compact .dd .ln { font-size: 14px; }
+  .ph .acard.compact .vv .val { font-size: 34px; }
+
+  /* Row layout (B's list, C's closed cards on a Phone): label left, value right, details under the label */
+  .acard.row { padding: 10px 14px; gap: 6px; }
+  .acard.row .ar { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "lbl vv" "dd vv" "g g"; column-gap: 10px; row-gap: 2px; align-items: center; }
+  .acard.row .arb, .acard.row .arm { display: contents; }
+  .acard.row .lbl { grid-area: lbl; }
+  .acard.row .vv { grid-area: vv; justify-self: end; margin: 0; }
+  .acard.row .vv .val { font-size: 36px; }
+  .ph .acard.row .vv .val { font-size: 32px; }
+  .acard.row .dd { grid-area: dd; flex-direction: row; flex-wrap: wrap; gap: 0 10px; align-items: baseline; padding-left: 41px; }
+  .acard.row .dd .sec { font-size: 16px; }
+  .acard.row .dd .ln, .acard.row .dd .ago { font-size: 14px; margin: 0; }
+  .acard.row .lvl { grid-area: g; height: 10px; margin: 6px 0 2px; }
+  .acard.row .nosensor { grid-area: dd; padding-left: 41px; }
+  .acard.row .pair { display: flex; flex-direction: column; gap: 8px; }
+  .acard.row .pair > .ar + .ar { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 8px; }
+
+  /* =====================================================================
+     The "Verloop" chart
+     ===================================================================== */
+  .chartcard, .chartin { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
+  .chartcard { padding: 12px 14px 8px; }
+  .chead { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+  .chead .ttl { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 17px; color: var(--ink); min-width: 0; white-space: nowrap; }
+  .chead .ttl .ic { width: 30px; height: 30px; padding: 6px; border-radius: 50%; background: var(--area-s); color: var(--area); }
+  .chead .grow { flex: 1; }
+  .coff { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700; color: var(--mute); }
+  .coff .ic { width: 15px; height: 15px; }
+  .rsw { display: inline-flex; background: var(--surface2); border-radius: 999px; padding: 3px; gap: 2px; flex: none; }
+  .rsw button { border: 0; background: transparent; border-radius: 999px; padding: 0 13px; font-weight: 800; font-size: 15px; color: var(--mute); cursor: pointer; min-height: 38px; font-family: var(--font); white-space: nowrap; }
+  .rsw button.sel { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+  .ph .rsw button { padding: 0 11px; font-size: 14px; }
+  .mm { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 14px; font-weight: 700; color: var(--mute); min-height: 19px; }
+  .mm b { color: var(--ink); font-weight: 800; }
+  .mmi { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .sw { width: 22px; height: 8px; flex: none; }
+  .sw line { stroke: var(--area); stroke-width: 3; stroke-linecap: round; }
+  .plot { position: relative; flex: 1; min-height: 110px; touch-action: none; cursor: crosshair; }
+  .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .chartcard.offline svg, .chartin.offline svg { opacity: .45; }
+  .cempty { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; color: var(--faint); font-weight: 700; border: 2px dashed var(--faint); border-radius: 16px; min-height: 120px; }
+  .tip { position: absolute; top: 0; left: 0; transform: translateY(-100%); background: var(--ink); color: var(--bg); font-weight: 700; font-size: 14px; padding: 5px 10px;
+         border-radius: 10px; white-space: nowrap; pointer-events: none; z-index: 4; box-shadow: 0 4px 12px rgba(0,0,0,.18); }
+  .tip b { font-weight: 900; }
+  .tip[hidden] { display: none; }
+  .plot text { font-family: var(--font); font-size: 12px; font-weight: 700; fill: var(--mute); }
+  .plot .gx, .plot .gy { stroke: var(--grid); stroke-width: 1; }
+  .plot .gx.day { stroke: var(--line); }
+  .plot .ln { fill: none; stroke: var(--area); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+  .plot .ln.dash { stroke-dasharray: 7 5; stroke-linecap: butt; }
+  .plot .fill { fill: var(--area); opacity: .14; }
+  .plot .thc, .plot .tha { stroke-width: 1.5; stroke-dasharray: 5 5; }
+  .plot .thc { stroke: var(--caution); } .plot .tha { stroke: var(--alarm); }
+  .plot text.thlc { fill: var(--caution); font-size: 11px; } .plot text.thla { fill: var(--alarm); font-size: 11px; }
+  .plot .bc { fill: var(--caution); opacity: .17; } .plot .ba { fill: var(--alarm); opacity: .17; }
+  .plot .hatch line { stroke: var(--faint); stroke-width: 1.2; opacity: .55; }
+  .plot text.hl { fill: var(--mute); font-size: 12px; }
+  .plot .sbg { fill: var(--surface2); }
+  .plot .s-pump { fill: var(--a-water); }
+  .plot .s-50 { fill: var(--a-water); opacity: .42; }
+  .plot .s-70 { fill: var(--a-water); }
+  .plot .s-shore { fill: var(--a-energie); }
+  .plot text.stl { font-size: 11px; }
+  .plot text.stx { fill: #fff; font-size: 11px; font-weight: 800; }
+  .plot text.stx.d { fill: var(--ink); }
+  .plot text.plbl { fill: var(--ink); font-size: 13px; font-weight: 800; }
+  .plot .cline { stroke: var(--ink); stroke-width: 1.5; opacity: .55; }
+  .plot .cdotp { fill: var(--surface); stroke: var(--area); stroke-width: 3; }
+
+  /* ---------- A · Onder ---------- */
+  .A-p .vA { height: 100%; display: flex; flex-direction: column; gap: var(--gap); }
+  .A-p .vA .arow { display: grid; gap: var(--gap); flex: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .A-p .vA .arow.kl { grid-template-columns: 2fr 2fr 1.15fr; grid-auto-flow: row; }
+  .A-p .vA .chartcard { flex: 1; min-height: 230px; }
+  .vA .acard.sel { background: linear-gradient(var(--area-s), var(--area-s)), var(--surface); box-shadow: inset 0 -5px 0 var(--area), var(--shadow); }
+  .ph .vA { display: flex; flex-direction: column; gap: var(--gap); }
+  .ph .vA .chartcard { height: 340px; flex: none; }
+
+  /* =====================================================================
+     Settings ("Instellingen"): shared by all three variants
+     ===================================================================== */
+  .gearb { width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--surface2); color: var(--mute); display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+  .gearb .ic { width: 24px; height: 24px; }
+  .gearb.sel { background: var(--ink); color: var(--surface); }
+  .rail .foot.withgear { justify-content: space-between; padding: 0 2px 0 14px; }
+  .back { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--surface2); color: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; margin-left: -6px; }
+  .back .ic { width: 22px; height: 22px; stroke-width: 2.6; }
+
+  .st { display: flex; flex-direction: column; gap: var(--gap); }
+  .st-h { font-size: 19px; font-weight: 900; color: var(--ink); margin: 4px 4px -2px; }
+  .st-h2 { font-size: 15px; font-weight: 900; color: var(--mute); margin: 6px 0 -2px; }
+  .st-hint { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--mute); padding: 0 4px; }
+  .st-hint .ic { width: 18px; height: 18px; }
+  .card .st-hint { padding: 0; }
+
+  /* An Appliance's Pin mapping */
+  .pmgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); align-items: stretch; }
+  .pm { gap: 10px; }
+  .pm .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+  .pm .head .word .ic { width: 17px; height: 17px; }
+  .pm .head .lbl { color: var(--ink); font-size: 18px; font-weight: 900; }
+  .pmrow { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 48px; }
+  .ph .pmrow { min-height: 30px; }
+  .pmrow .k { font-weight: 800; font-size: 16px; color: var(--mute); }
+  .pmrow .v { font-weight: 800; font-size: 18px; }
+  .pmrow small, .posb small, .slot small { font-size: 13px; color: var(--mute); font-weight: 700; }
+  .phd { color: var(--mute); font-weight: 700; }
+  .selw { position: relative; display: block; }
+  .selw .ic { position: absolute; right: 14px; top: 50%; width: 18px; height: 18px; margin-top: -9px; transform: rotate(90deg); pointer-events: none; color: var(--mute); }
+  .pmsel { appearance: none; -webkit-appearance: none; width: 100%; min-height: 52px; padding: 0 42px 0 16px; border-radius: 14px; border: 2px solid transparent;
+           background-color: var(--surface2); color: var(--ink); font-family: var(--font); font-weight: 800; font-size: 18px; cursor: pointer; }
+  .pmsel option { font-weight: 700; color: #12263a; background: #fff; }
+  .pmsel option:disabled { color: #8a99a8; }
+  .pmsel:disabled { cursor: not-allowed; opacity: .55; }
+  .selw.chg .pmsel, .posb.chg, .slot.chg { border-color: var(--on); }
+  .rsw.big button { min-height: 48px; padding: 0 18px; font-size: 17px; }
+  .rsw button.chg { box-shadow: inset 0 0 0 2px var(--on); }
+  .rsw button:disabled { cursor: not-allowed; opacity: .55; }
+  .pendx, .selw.pend .pmsel, .posb.pend, .slot.pend, .rsw button.pend { background-image: repeating-linear-gradient(-45deg, transparent 0 9px, color-mix(in srgb, currentColor 22%, transparent) 9px 18px) !important;
+           background-size: 200% 100% !important; animation: march 1.1s linear infinite; outline: 1.5px dashed currentColor; outline-offset: -3px; opacity: 1 !important; }
+  .pmnote { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; font-weight: 700; color: var(--ink); background: var(--surface2); border-radius: 14px; padding: 9px 12px; line-height: 1.35; }
+  .pmnote .ic { width: 18px; height: 18px; color: var(--mute); margin-top: 1px; }
+  .pmfoot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+  .pmbtns { display: flex; justify-content: flex-end; gap: 10px; }
+  .btn { min-height: 48px; border-radius: 999px; padding: 0 22px; font-weight: 800; font-size: 17px; border: 0; cursor: pointer; font-family: var(--font); background: var(--surface2); color: var(--ink); flex: none; }
+  .btn.pri { background: var(--on); color: var(--on-ink); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; }
+  .btn.sm { min-height: 40px; padding: 0 14px; font-size: 15px; }
+  .why { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--mute); }
+  .why .ic { width: 16px; height: 16px; flex: none; }
+  .pm .fail { align-self: flex-start; }
+
+  /* Status rows */
+  .sg { padding: 0; gap: 0; }
+  .sgh { display: flex; align-items: center; gap: 10px; padding: 10px 16px; font-weight: 900; font-size: 17px; min-width: 0; }
+  .sgh .ic { width: 30px; height: 30px; padding: 6px; border-radius: 50%; background: var(--surface2); color: var(--ink); }
+  .sgh .pst { color: var(--mute); font-weight: 700; font-size: 15px; white-space: nowrap; }
+  .sgh.down .pst b { color: var(--ink); font-weight: 900; }
+  .srow { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, .8fr) minmax(0, 1.55fr) minmax(0, .5fr) minmax(0, 1.25fr); gap: 6px 12px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
+  .srow > .wmark { grid-column: 1 / -1; padding-left: 37px; }
+  .nmc { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .nmc .lbl { color: var(--ink); font-size: 17px; font-weight: 800; }
+  .nmc .lbl .ic, .mrow .lbl .ic { width: 30px; height: 30px; padding: 6px; }
+  .rd2 { font-size: 13px; font-weight: 700; color: var(--mute); padding-left: 37px; }
+  .f { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; min-width: 0; }
+  .f > span { min-width: 0; }
+  .f .ic { width: 17px; height: 17px; color: var(--mute); }
+  .f .mut { color: var(--mute); font-weight: 600; }
+  .f.no { font-weight: 900; }
+  .f.no .ic { color: var(--ink); }
+  .f.low { font-weight: 900; }
+  .ph .srow { grid-template-columns: minmax(0, 1fr); padding: 10px 14px; gap: 3px; }
+  .ph .srow .fl { display: flex; flex-wrap: wrap; gap: 2px 14px; padding-left: 37px; }
+  .ph .srow > .wmark { margin-top: 3px; }
+  .ver { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 15px; font-weight: 700; color: var(--mute); padding: 2px 4px; }
+  .ver .ic { width: 18px; height: 18px; }
+  .ver b { color: var(--ink); font-weight: 800; }
+
+  /* The confirm dialog (a <dialog> in the build; drawn inside the frame here) */
+  .scrim { position: absolute; inset: 0; background: rgba(6,14,24,.45); display: flex; align-items: center; justify-content: center; z-index: 20; }
+  .dlg { background: var(--surface); color: var(--ink); border-radius: 24px; padding: 22px 24px 18px; width: 460px; max-width: calc(100% - 32px); box-shadow: 0 20px 60px rgba(0,0,0,.35); display: flex; flex-direction: column; gap: 8px; }
+  .dlg h3 { margin: 0; font-size: 22px; font-weight: 900; }
+  .dlg p { margin: 0; font-size: 17px; font-weight: 700; color: var(--mute); }
+  .dbtns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; }
+
+  /* ---------- B · Per apparaat ---------- */
+  .A-p .vBs { height: 100%; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: var(--gap); }
+  .mlist { display: flex; flex-direction: column; gap: 10px; }
+  .A-p .mlist { overflow: auto; min-height: 0; padding: 3px; margin: -3px; }
+  .mgrp { padding: 0 0 4px; gap: 0; }
+  .mgrp .sgh { padding: 9px 14px 3px; font-size: 14px; gap: 8px; }
+  .mgrp .sgh .ic { width: 24px; height: 24px; padding: 4px; }
+  .mgrp .sgh .pst { font-size: 13px; }
+  .mrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px 6px 14px; min-height: 52px; border: 0; background: transparent; text-align: left; cursor: pointer; font-family: var(--font); color: var(--ink); }
+  .mrow .lbl { flex: none; }
+  .mrow .mt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .mrow .nm { font-weight: 800; font-size: 16px; }
+  .mrow .mut { font-size: 13px; font-weight: 700; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mrow.off .mut { color: var(--ink); font-weight: 900; }
+  .mrow .mchev { width: 16px; height: 16px; color: var(--faint); }
+  .mrow.sel { background: var(--on-soft); box-shadow: inset 5px 0 0 var(--on); }
+  .mrow .wtag { font-size: 12px; padding: 2px 7px 2px 5px; background: var(--caution); color: var(--caution-ink); }
+  .mrow .wtag .ic { width: 13px; height: 13px; }
+  .det { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
+  .A-p .det { overflow: auto; padding: 3px; margin: -3px; }
+  .dcard { gap: 10px; }
+  .dcard .head .lbl { font-size: 21px; color: var(--ink); font-weight: 900; }
+  .facts { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 12px; margin: 0; align-items: center; }
+  .facts dt { color: var(--mute); font-weight: 700; font-size: 15px; }
+  .facts dd { margin: 0; }
+  .rvals { display: flex; flex-wrap: wrap; gap: 4px 18px; font-weight: 800; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .rvals small { font-size: 15px; color: var(--mute); }
+  .rvals.dimv { opacity: .4; }
+  .posb, .slot { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 0 14px;
+                 border-radius: 14px; border: 2px solid transparent; background: var(--surface2); color: var(--ink); font-family: var(--font); cursor: pointer; text-align: left; }
+  .posb .k, .slot .k { font-weight: 800; color: var(--mute); font-size: 16px; }
+  .posb .v, .slot .v { font-weight: 800; font-size: 18px; }
+  .posb .ic { width: 18px; height: 18px; color: var(--mute); transform: rotate(90deg); }
+  .posb.open .ic { transform: rotate(-90deg); }
+  .posb:disabled, .slot:disabled { cursor: not-allowed; opacity: .55; }
+  .chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .chip { min-height: 56px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+          font-weight: 800; font-size: 16px; cursor: pointer; font-family: var(--font); color: var(--ink); padding: 2px 4px; min-width: 0; }
+  .chip small { font-size: 11px; font-weight: 700; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .chip.sel { background: var(--on); color: var(--on-ink); border-color: var(--on); }
+  .chip.sel small { color: inherit; opacity: .85; }
+  .chip.swap { border-style: dashed; border-color: var(--on); }
+  .chip:disabled { opacity: .45; border-style: dashed; cursor: not-allowed; background: transparent; }
+
+  /* ---------- C · Bedrading ---------- */
+  .sC > .rsw { align-self: flex-start; }
+  .board { padding: 12px 14px 10px; gap: 8px; }
+  .bcap { font-size: 14px; font-weight: 700; color: var(--mute); display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; }
+  .bcap b { color: var(--ink); font-weight: 900; }
+  .bgrid { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px 0; }
+  .hp { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; border: 0; background: none; padding: 0; font-family: var(--font); color: var(--mute); }
+  .hp.e { flex-direction: column-reverse; }
+  .hp i { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-style: normal; font-weight: 900; font-size: 11px; background: var(--surface2); flex: none; }
+  .hp span { font-size: 13px; font-weight: 800; line-height: 1; white-space: nowrap; }
+  .hp.pwr i, .hp.na i { width: 14px; height: 14px; margin: 9px; background: var(--line); }
+  .hp.pwr i { border-radius: 3px; }
+  .hp.pwr span { font-size: 9px; color: var(--faint); }
+  .hp.na span { color: var(--faint); font-size: 11px; }
+  .hp.ok i { border: 2px solid var(--on); background: var(--surface); }
+  .hp.ok span { color: var(--ink); }
+  .hp.used i { background: var(--on); color: var(--on-ink); }
+  .hp.cur i { outline: 3px solid var(--on); outline-offset: 3px; }
+  .hp.dis i { opacity: .35; border-style: dashed; }
+  .hp.busy i { border: 2px dashed var(--faint); background: transparent; color: var(--mute); }
+  button.hp { cursor: pointer; }
+  button.hp:not(.used) i { background: var(--on-soft); }
+  .slot { grid-template-columns: 110px minmax(0, 1fr); }
+  .slot.act { border-color: var(--on); background: var(--on-soft); }
+  .ctable { padding: 2px 0 6px; }
+  .ctable table { width: 100%; border-collapse: collapse; }
+  .ctable th { text-align: left; font-size: 13px; font-weight: 800; color: var(--mute); padding: 8px 10px 4px; }
+  .ctable td { padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: middle; }
+  .ctable tr.gh td { padding: 8px 10px 2px; }
+  .ctable .sgh { padding: 2px 0; font-size: 15px; }
+  .ctable .sgh .ic { width: 26px; height: 26px; padding: 5px; }
+  .ctable td:first-child, .ctable th:first-child { padding-left: 16px; }
+  .ctable .nm { font-weight: 800; font-size: 16px; line-height: 1.15; }
+  .ctable .rd3 { font-size: 12px; color: var(--mute); font-weight: 700; }
+  .ctable .wmark { margin-top: 3px; font-size: 13px; }
+  .ctable .wtag { font-size: 12px; }
+  /* Phone: the header drawn upright, pin 1 top left */
+  .ph .bgrid { grid-template-columns: 1fr 1fr; gap: 2px 12px; width: 230px; margin: 0 auto; }
+  .ph .hp { flex-direction: row-reverse; justify-content: flex-start; gap: 8px; }
+  .ph .hp.e { flex-direction: row; }
+  .ph .hp i { width: 26px; height: 26px; font-size: 10px; }
+  .ph .hp.pwr i, .ph .hp.na i { width: 12px; height: 12px; margin: 7px; }
+</style>
+</head>
+<body>
+
+<div id="info"><b>PROTOTYPE</b> &nbsp;Settings screen · the Panel edits, the Phone only reads · stub data, nothing is sent to Lars
+  <div id="hyp"></div>
+</div>
+
+<div id="stage">
+  <div class="dev" id="panelWrap">
+    <div class="devlabel">Panel <span>· 1024×600 landscape touch <em id="panelNote"></em></span> <em class="fit" id="panelFit"></em></div>
+    <div class="holder" id="panelHolder"><div class="frame panel" id="panelFrame"></div></div>
+  </div>
+  <div class="dev" id="phoneWrap">
+    <div class="devlabel">Phone <span>· 390×844 <em id="phoneNote"></em></span></div>
+    <div class="holder" id="phoneHolder"><div class="frame phone" id="phoneFrame"></div></div>
+  </div>
+</div>
+
+<div id="bar">
+  <div class="brow">
+    <button id="prev" title="Previous variant (←)">◀</button>
+    <span id="vlabel"></span>
+    <button id="next" title="Next variant (→)">▶</button>
+    <span class="full sep"></span>
+    <span class="full grp"><button data-goto="home">Overzicht</button><button data-goto="water">Water</button><button data-goto="klimaat">Klimaat</button><button data-goto="energie">Energie</button><button data-goto="instellingen">Instellingen</button></span>
+    <span class="full grp"><button data-theme="light">Light</button><button data-theme="dark">Dark</button><button data-theme="system">System</button></span>
+    <button id="tog" title="Collapse / expand">–</button>
+  </div>
+  <div class="brow full">
+    <span class="grp"><button data-dev="both">Both</button><button data-dev="panel">Panel</button><button data-dev="phone">Phone</button></span>
+    <span class="dim2">Way in:</span>
+    <span class="grp"><button data-entry="item">Rail item + tab</button><button data-entry="gear">Gear by the dot</button></span>
+    <span class="dim2">Phone line:</span>
+    <span class="grp"><button data-hint="1">1</button><button data-hint="2">2</button><button data-hint="3">3</button></span>
+    <span class="dim2">0 V note:</span>
+    <span class="grp"><button data-note="1">1</button><button data-note="2">2</button><button data-note="3">3</button></span>
+  </div>
+  <div class="brow full">
+    <span class="dim2">Simulate:</span>
+    <label><input type="checkbox" data-sim="offline"> Connection lost</label>
+    <label><input type="checkbox" data-sim="pinsDown"> Pin service stopped</label>
+    <label><input type="checkbox" data-sim="z2mDown"> Zigbee2MQTT stopped</label>
+    <label><input type="checkbox" data-sim="fresh"> New Pi (no Pins chosen)</label>
+    <label><input type="checkbox" data-sim="pinBusy"> GPIO26 in use</label>
+    <label><input type="checkbox" data-sim="saveFail"> Next save fails</label>
+    <label><input type="checkbox" data-sim="savePinFail"> Next save: Pin werkt niet</label>
+    <label><input type="checkbox" data-sim="pumpLong"> Pump on</label>
+    <label><input type="checkbox" data-sim="stale"> Stale readings</label>
+    <label><input type="checkbox" data-sim="sensorBatt"> Freezer sensor battery low</label>
+    <label><input type="checkbox" data-sim="clock"> Lars's clock 3 h behind</label>
+    <label><input type="checkbox" data-sim="oldCopy"> Phone copy out of date</label>
+  </div>
+  <div class="full bstate" id="bstate"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+/* ---------------- icons (24×24 line set, from the visual-direction prototype) ---------------- */
+const IC = {
+  home: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  water: '<path d="M12 3.5s-6 6.6-6 11a6 6 0 0 0 12 0c0-4.4-6-11-6-11z"/>',
+  gray: '<path d="M12 3.5s-6 6.6-6 11a6 6 0 0 0 12 0c0-4.4-6-11-6-11z"/><path d="M8 15.5h8"/>',
+  klimaat: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/>',
+  energie: '<path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/>',
+  tap: '<path d="M3.5 10h7.5a4 4 0 0 1 4 4v1.5"/><path d="M3.5 7v6"/><path d="M8 10V6.5"/><path d="M5.5 6.5h5"/><path d="M15 19.2v.3"/>',
+  flame: '<path d="M12 3c.5 3 4.5 5 4.5 10a4.5 4.5 0 0 1-9 0c0-2.4 1.2-3.8 2.3-4.8.1 1.8.9 2.9 2 3.3-.6-3 .2-5.8.2-8.5z"/>',
+  house: '<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/>',
+  tree: '<path d="M12 3 6.5 11h3L6 16.5h12L14.5 11h3z"/><path d="M12 16.5V21"/>',
+  fridge: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12M9 6v1.5M9 13v2.5"/>',
+  snow: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5 12 6l2.5-1.5M9.5 19.5 12 18l2.5 1.5"/>',
+  gauge: '<path d="M4.2 16.5a8.5 8.5 0 1 1 15.6 0"/><path d="M12 13.5l4-4.5"/><circle cx="12" cy="13.5" r="1.3"/>',
+  battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.5v3M6.5 10v4M9.5 10v4"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  plug: '<path d="M9 3v5M15 3v5"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v4"/>',
+  car: '<rect x="3" y="8" width="18" height="12" rx="1.5"/><path d="M6.5 8V6h3v2M14.5 8V6h3v2M6.5 14h3M14.5 14h3M16 12.5v3"/>',
+  gas: '<rect x="6.5" y="6" width="11" height="15" rx="3"/><path d="M9.5 6V3.5h5V6M6.5 11h11"/>',
+  lock: '<rect x="5.5" y="11" width="13" height="9.5" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  x: '<path d="M7 7l10 10M17 7 7 17"/>',
+  alert: '<path d="M12 4 2.8 20h18.4z"/><path d="M12 10v4.5M12 17.3v.2"/>',
+  wifioff: '<path d="M3 3l18 18"/><path d="M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4-2.3M19 12.5a10 10 0 0 0-3.4-2.1M2 9a14.5 14.5 0 0 1 4.2-2.7M22 9a14.5 14.5 0 0 0-9.8-3.9"/><path d="M12 20h.01"/>',
+  q: '<circle cx="12" cy="12" r="8.5"/><path d="M9.8 9.5a2.3 2.3 0 1 1 3.2 2.1c-.7.3-1 .8-1 1.5v.4M12 16.5v.2"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  back: '<path d="M15 6l-6 6 6 6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/>',
+  radio: '<circle cx="12" cy="12" r="1.8"/><path d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.3 5.3a9.5 9.5 0 0 0 0 13.4M18.7 5.3a9.5 9.5 0 0 1 0 13.4"/>',
+  wifi: '<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a14.5 14.5 0 0 1 20 0"/><path d="M12 19.5h.01"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.2"/>',
+  signal: '<path d="M5 19v-3M10 19v-6.5M15 19v-10M20 19V5"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+};
+const ic = (k, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
+// The polar bear from src/assets/polarbear.svg
+const BEAR = `<svg class="bear" viewBox="0 225 1000 565" aria-hidden="true"><g transform="translate(0,511) scale(0.1,-0.1)"><path d="M7068.1,2778.1c-378.1-49.1-780.7-141-1334.6-306.6c-173.7-53.1-390.4-112.4-480.3-132.8c-255.5-61.3-795-128.8-1042.3-128.8c-210.5-2.1-235,2-376.1,63.3c-157.4,69.5-296.3,83.8-400.6,45c-30.7-12.3-120.6-67.4-200.3-124.7c-81.7-55.2-394.5-253.4-699-439.4c-302.5-186-619.3-392.4-705.1-459.8c-83.8-65.4-314.7-216.6-510.9-335.2C996,767,938.8,724.1,740.6,523.8C521.9,303.1,519.8,301,515.8,200.9c-2-92-14.3-118.5-181.9-337.2C68.2-491.9,49.8-547.1,174.4-612.5c175.8-92,224.8-112.4,306.6-124.7c112.4-16.3,318.8,30.7,439.4,102.2c57.2,32.7,167.6,61.3,347.4,89.9c147.2,24.5,312.7,53.2,367.9,63.4c57.2,10.2,139,24.5,183.9,30.7c145.1,22.5,445.5,124.7,619.3,212.5c169.6,85.8,206.4,89.9,353.6,51.1c20.4-6.1,55.2-73.6,89.9-177.8c55.2-159.4,57.2-192.1,67.4-627.5c8.2-402.6-12.3-803.2-49.1-1003.5c-6.1-34.7-53.1-83.8-139-147.1l-130.8-96.1h-198.3c-108.3,0-216.6-10.2-241.2-22.5c-63.4-32.7-177.8-145.1-177.8-173.7c0-30.7,124.7-89.9,188-89.9c26.6,0,67.4-14.3,89.9-30.7c32.7-24.5,139-28.6,600.9-30.7c308.6,0,574.3,8.2,590.7,18.4c18.4,12.3,24.5,36.8,14.3,73.6c-20.4,77.7,16.3,155.3,98.1,208.5c38.8,24.5,155.3,116.5,257.5,202.3c249.3,210.5,275.9,265.7,259.6,549.8c-12.3,198.3-10.2,212.5,77.7,527.3c128.8,449.6,165.6,537.5,243.2,596.8c96.1,73.6,175.8,63.3,400.6-47c155.3-77.7,200.3-110.4,235-171.7c22.5-40.9,100.1-147.2,171.7-235c143.1-175.8,194.2-273.9,224.8-447.6c45-235,159.4-394.5,374-506.9c196.2-106.3,275.9-183.9,290.2-286.1c12.2-75.6,6.1-102.2-36.8-163.5c-53.1-77.7-85.8-190.1-65.4-212.5c24.5-22.5,369.9-12.3,459.9,14.3c49,14.3,118.5,53.1,151.2,85.8l61.3,61.3l-10.2,447.6c-10.2,492.5-14.3,513-141,539.6c-83.8,16.4-94,59.3-40.9,204.4c40.9,110.4,59.3,265.7,83.8,672.4c0,32.7,194.2,134.9,275.9,149.2c83.8,12.3,100.2,4.1,308.6-132.9c120.6-79.7,398.5-235,617.2-343.3c284.1-141,427.2-224.8,502.8-292.3l104.2-98.1l6.1-165.6l8.2-165.5l-134.9-130.8c-124.7-118.5-134.9-134.9-134.9-212.5c0-73.6,6.1-85.8,42.9-85.8c22.5,0,61.3-10.2,83.8-22.5c57.2-30.7,239.1,26.6,304.5,96.1c26.6,28.6,69.5,49.1,102.2,49.1c30.7,0,104.2,32.7,163.5,71.5c59.3,40.9,118.6,69.5,134.9,63.3c30.7-12.2,34.8-128.8,8.2-200.3c-14.3-40.9-40.9-51.1-173.7-71.5c-198.2-32.7-263.6-67.4-329-175.8c-67.4-118.5-67.4-173.7,6.1-190.1c30.7-6.1,67.4-16.3,83.8-20.4c16.3-6.1,65.4,4.1,112.4,20.4c151.2,51.1,275.9,73.6,412.8,73.6h134.9l143.1,139c173.7,165.5,459.9,519.1,502.8,617.2c18.4,45,24.5,110.4,20.4,181.9c-10.2,108.3-12.3,112.4-204.4,296.3c-226.8,214.6-208.5,161.5-233,717.4c-14.3,345.4,6.1,543.6,87.9,846.1c45,167.6,53.1,239.1,55.2,492.6c2,282-2.1,306.6-67.5,500.7c-79.7,239.1-200.3,492.5-290.2,605c-114.5,145.1-570.2,412.9-911.5,535.5c-235,85.8-449.6,116.5-770.5,114.4C7407.4,2804.7,7182.6,2792.4,7068.1,2778.1z"/></g></svg>`;
+
+/* ---------------- variants ---------------- */
+const VARS = {
+  A: { name: 'Lijst', hyp: 'A · Lijst: one scrolling page. "Pinnen" first: a card per Appliance with a native picker per Position, its relay kind and one Opslaan. "Status" below: a card per program (Pin service, Zigbee2MQTT, Wi-Fi) with a row per Sensor or Appliance. The version at the foot. Phone: the same page, read-only, with one quiet line.' },
+  B: { name: 'Per apparaat', hyp: 'B · Per apparaat: list and detail. Every Sensor and Appliance is a row in one list, grouped by program; the selected row fills the right pane. An Appliance\'s Pins are chosen in its own detail, from a grid of Pin buttons, so its status and its Pins sit together. Phone: the list; a tap opens the detail, read-only.' },
+  C: { name: 'Bedrading', hyp: 'C · Bedrading: two tabs. "Status" is one compact table. "Pinnen" draws the Pi\'s 40-pin header as it sits on the board: tap a Position below it, then the Pin it\'s wired to. Phone: the same tabs, with the header drawn upright and read-only.' },
+};
+
+/* ---------------- time and made-up History ---------------- */
+const MIN = 60e3, HOUR = 3600e3, DAY = 864e5, STEP = 5 * MIN, PER_H = 12, N = 7 * 24 * PER_H + 1;
+const NOW = Math.floor(Date.now() / STEP) * STEP;
+const T0 = NOW - (N - 1) * STEP;
+const TT = Array.from({ length: N }, (_, i) => T0 + i * STEP);
+const midnight = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return +d; };
+const hourOf = t => { const d = new Date(t); return d.getHours() + d.getMinutes() / 60; };
+const at = (daysAgo, h) => midnight(NOW - daysAgo * DAY) + h * HOUR;
+const dayIdx = t => Math.round((midnight(t) - midnight(T0)) / DAY);
+const idxOf = t => Math.max(0, Math.min(N - 1, Math.round((t - T0) / STEP)));
+function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function walk(seed, k) { const r = rng(seed); let v = 0; return TT.map(() => (v = v * k + (r() - .5))); }
+const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+const inIv = (t, ivs) => ivs.some(iv => t >= iv.t0 && t < iv.t1);
+function lastVal(a) { if (!a) return null; for (let i = a.length - 1; i >= 0; i--) if (a[i] != null) return a[i]; return null; }
+function landOn(a, target, hours) { const K = Math.round(hours * PER_H), s = N - 1 - K, delta = target - lastVal(a); for (let i = s; i < N; i++) if (a[i] != null) a[i] += delta * smooth((i - s) / K); }
+const roundTo = (a, step) => a.map(v => v == null ? null : Math.round(v / step) * step);
+function nullOut(a, t0, t1) { for (let i = idxOf(t0); i <= idxOf(t1); i++) a[i] = null; }
+
+const H = {};                       // History per Reading: N values, null = nothing received
+let PUMP = [], BOILER = [], SHORE = [];
+(function makeHistory() {
+  const r = rng(11);
+  // Water pump: switched on around breakfast, lunch, dinner and the dishes
+  for (let d = 7; d >= 0; d--) {
+    const add = (h, mins, p = 1) => { if (r() < p) { const t0 = at(d, h + (r() - .5) * .5); PUMP.push({ t0, t1: t0 + mins * MIN }); } };
+    add(7.2, 25 + r() * 30); add(12.4, 8 + r() * 12, .7); add(18.3, 55 + r() * 50); add(22.2, 6 + r() * 8, .6);
+  }
+  PUMP = PUMP.filter(iv => iv.t0 >= T0 && iv.t1 < NOW - 45 * MIN);
+  // Boiler: mornings and evenings at 50°, once at 70°
+  for (let d = 7; d >= 0; d--) {
+    BOILER.push({ t0: at(d, 6.5), t1: at(d, 8.75), s: '50' });
+    BOILER.push({ t0: at(d, 17.5 + (r() - .5)), t1: at(d, 20.5), s: d === 2 ? '70' : '50' });
+  }
+  BOILER = BOILER.filter(iv => iv.t0 >= T0 && iv.t1 < NOW - 140 * MIN);
+
+  // Fresh and Gray water follow the water used while the pump is on. The service point, 3 days ago at 11:00, fills one and empties the other.
+  const U = []; let acc = 0;
+  TT.forEach(t => { if (inIv(t, PUMP)) acc += .3 + r() * 1.4 + (r() < .08 ? 4 : 0); U.push(acc); });
+  const iR = idxOf(at(3, 11)), Ue = U[N - 1];
+  const seg = (i, a0, a1, b0, b1) => i < iR ? a0 + (a1 - a0) * (U[i] - U[0]) / Math.max(1e-9, U[iR - 1] - U[0]) : b0 + (b1 - b0) * (U[i] - U[iR]) / Math.max(1e-9, Ue - U[iR]);
+  H.fresh = TT.map((t, i) => seg(i, 48, 19, 100, 62));
+  H.gray = TT.map((t, i) => seg(i, 52, 80, 3, 35));
+  nullOut(H.fresh, at(2, 3), at(2, 3.65));             // the sensor sent nothing for 40 minutes one night
+  H.fresh = roundTo(H.fresh, 1); H.gray = roundTo(H.gray, 1);
+
+  // Klimaat
+  const IN_H = [16, 15.7, 15.5, 15.3, 15.2, 15.1, 15.3, 17.5, 19.2, 19.4, 19.6, 20.2, 20.8, 21.4, 21.6, 21.2, 20.6, 20.3, 20.6, 20.8, 20.7, 20.2, 18.5, 17];
+  const tab = h => { const a = Math.floor(h) % 24, f = h - Math.floor(h); return IN_H[a] * (1 - f) + IN_H[(a + 1) % 24] * f; };
+  const slow = (t, days, ph = 0) => Math.sin(2 * Math.PI * (t - T0) / (days * DAY) + ph);
+  const wIn = walk(21, .92), wOut = walk(22, .95), wHi = walk(23, .9), wHo = walk(24, .93), wP = walk(25, .97), wF = walk(26, .8), wZ = walk(27, .8);
+  H.indoor = TT.map((t, i) => tab(hourOf(t)) + .7 * slow(t, 3.3) + wIn[i] * .25);
+  H.outdoor = TT.map((t, i) => 8.5 + 4.5 * Math.cos(2 * Math.PI * (hourOf(t) - 15) / 24) + 2.2 * slow(t, 4.1, 1) + wOut[i] * .5);
+  H.indoorH = TT.map((t, i) => { const h = hourOf(t); return 60 - (H.indoor[i] - 19) * 2.2 + (h >= 18 && h < 19.5 ? 7 : 0) + (h >= 7 && h < 7.75 ? 9 : 0) + wHi[i] * 1.5; });
+  H.outdoorH = TT.map((t, i) => Math.max(35, Math.min(99, 80 - (H.outdoor[i] - 8.5) * 2.4 + wHo[i] * 3)));
+  H.pressure = TT.map((t, i) => 1012 + 4.5 * slow(t, 4.2) + 2 * slow(t, 1.6, 1) + wP[i] * .3);
+  const saw = (t, per) => { const x = ((t / MIN) % per) / per; return x < .75 ? x / .75 - .5 : (1 - x) / .25 - .5; };
+  const bump = (t, t0, mins, ramp = 10) => t < t0 || t > t0 + mins * MIN ? 0 : Math.min(1, (t - t0) / (ramp * MIN), (t0 + mins * MIN - t) / (ramp * MIN));
+  const doors = []; for (let d = 7; d >= 0; d--) [7.6, 12.6, 18.4].forEach(h => doors.push(at(d, h + (r() - .5) * .6)));
+  H.fridge = TT.map((t, i) => 4 + .55 * saw(t, 42) + doors.reduce((s, te) => s + (t >= te ? 1.3 * Math.exp(-(t - te) / (15 * MIN)) : 0), 0) + 4.3 * bump(t, at(2, 13), 50) + wF[i] * .08);
+  H.freezer = TT.map((t, i) => -18.2 + .7 * saw(t, 55) + 8.5 * bump(t, at(5, 15), 95, 25) + wZ[i] * .1);
+  landOn(H.indoor, 19.5, 2); landOn(H.outdoor, 8.2, 2); landOn(H.indoorH, 62, 2); landOn(H.outdoorH, 84, 2);
+  landOn(H.pressure, 1013, 3); landOn(H.fridge, 4.1, 1); landOn(H.freezer, -17.8, 1);
+  const g0 = NOW > at(0, 3.8) ? at(0, 1.2) : at(1, 1.2);   // last night the outdoor sensor sent nothing for two hours
+  nullOut(H.outdoor, g0, g0 + 130 * MIN); nullOut(H.outdoorH, g0, g0 + 130 * MIN);
+  ['indoor', 'outdoor', 'fridge', 'freezer'].forEach(k => H[k] = roundTo(H[k], .1));
+  ['indoorH', 'outdoorH', 'pressure'].forEach(k => H[k] = roundTo(H[k], 1));
+
+  // Energie: a campsite until 4 days ago (one tripped breaker), off-grid since, plugged in again 2 h 15 min ago after a short drive
+  const WF = [.9, .35, 1, .3, .35, .7, .7, .85];    // sunshine per day, oldest first
+  const wC = walk(31, .9);
+  H.solar = TT.map((t, i) => { const h = hourOf(t); if (h < 6.5 || h > 20.5) return 0; return 250 * WF[dayIdx(t)] * Math.pow(Math.sin(Math.PI * (h - 6.5) / 14), 1.5) * Math.max(.4, Math.min(1, .85 + wC[i] * .2)); });
+  const trip = at(5, 19.67);
+  SHORE = [{ t0: T0 - HOUR, t1: trip }, { t0: trip + 20 * MIN, t1: at(4, 10) }, { t0: NOW - 135 * MIN, t1: Infinity }];
+  const DRIVE = [{ t0: at(4, 10.2), t1: at(4, 13.1) }, { t0: NOW - 160 * MIN, t1: NOW - 137 * MIN }];
+  let soc = 80; const LEI = [], SHW = [], NET = []; const wL = walk(32, .8), r2 = rng(33);
+  TT.forEach((t, i) => {
+    const h = hourOf(t), on = inIv(t, SHORE);
+    const load = 24 + (h >= 18 && h < 23 ? 60 : 0) + (h >= 7 && h < 9 ? 35 : 0) + wL[i] * 6;
+    const charger = on ? (soc < 99 ? 110 : load) : 0;
+    const net = H.solar[i] * .92 + charger + (inIv(t, DRIVE) ? 250 : 0) - load;
+    soc = Math.max(0, Math.min(100, soc + net / 1280 * (5 / 60) * 100));
+    LEI.push(soc); NET.push(net);
+    const spike = on && ((h >= 7.5 && h < 8) || (h >= 18 && h < 18.5)) && r2() < .25 ? 650 : 0;
+    SHW.push(on ? 45 + charger + spike + wL[i] * 8 : 0);
+  });
+  H.leisure = roundTo(LEI, 1); H.shore = roundTo(SHW, 1); H.solar = roundTo(H.solar, 1); H.netW = NET;
+  const wS = walk(34, .95); let lastDrive = 0;
+  H.starter = roundTo(TT.map((t, i) => {
+    if (inIv(t, DRIVE)) { lastDrive = t; return 14.15 + wS[i] * .03; }
+    return 12.62 - .006 * (t - T0) / DAY + (lastDrive ? .3 * Math.exp(-(t - lastDrive) / (3 * HOUR)) : 0) + wS[i] * .01;
+  }), .01);
+  let gacc = 0;
+  const G = TT.map(t => { const h = hourOf(t); gacc += (h >= 18 && h < 19.5 ? .035 : 0) + (inIv(t, BOILER) ? .012 : 0) + .001; return gacc; });
+  H.gas = roundTo(G.map(g => 68 - 8 * g / gacc), 1);
+})();
+
+/* ---------------- Readings ---------------- */
+const R = {
+  fresh:    { label: 'Vers water',   kind: 'level', live: true,  area: 'water',   icon: 'water' },
+  gray:     { label: 'Grijs water',  kind: 'level', live: false, area: 'water',   icon: 'gray' },
+  indoor:   { label: 'Binnen',       kind: 'temp',  live: true,  area: 'klimaat', icon: 'house' },
+  outdoor:  { label: 'Buiten',       kind: 'temp',  live: true,  area: 'klimaat', icon: 'tree' },
+  fridge:   { label: 'Koelkast',     kind: 'temp',  live: true,  area: 'klimaat', icon: 'fridge' },
+  freezer:  { label: 'Vriezer',      kind: 'temp',  live: true,  area: 'klimaat', icon: 'snow' },
+  pressure: { label: 'Luchtdruk',    kind: 'hpa',   live: true,  area: 'klimaat', icon: 'gauge' },
+  indoorH:  { label: 'Binnen',       kind: 'pct',   live: true,  area: 'klimaat', icon: 'house' },
+  outdoorH: { label: 'Buiten',       kind: 'pct',   live: true,  area: 'klimaat', icon: 'tree' },
+  leisure:  { label: 'Huishoudaccu', kind: 'level', live: false, area: 'energie', icon: 'battery' },
+  solar:    { label: 'Zonnepanelen', kind: 'watt',  live: false, area: 'energie', icon: 'sun' },
+  shore:    { label: 'Walstroom',    kind: 'watt',  live: false, area: 'energie', icon: 'plug' },
+  starter:  { label: 'Startaccu',    kind: 'volt',  live: false, area: 'energie', icon: 'car' },
+  gas:      { label: 'Gas (LPG)',    kind: 'level', live: false, area: 'energie', icon: 'gas' },
+};
+const CAP = { fresh: 90, gray: 80 };     // litres: assumed until checked in Lars
+const AGE = { fresh: 'zojuist', gray: '1 min geleden', indoor: '12 min geleden', outdoor: '48 min geleden', fridge: '6 min geleden', freezer: '23 min geleden',
+              pressure: '12 min geleden', leisure: 'zojuist', solar: 'zojuist', shore: 'zojuist', starter: '2 min geleden', gas: '4 min geleden' };
+const STALE_H = { fresh: 2, outdoor: 3, outdoorH: 3 };
+// Thresholds, hold and margin from "Warnings and thresholds"
+const THS = {
+  fresh:   { op: 'le', c: 25, a: 10, m: 5, hold: 1, txt: ['Vers water raakt op', 'Vers water bijna op'] },
+  gray:    { op: 'ge', c: 75, a: 90, m: 5, hold: 1, txt: ['Grijs water raakt vol', 'Grijs water bijna vol'] },
+  leisure: { op: 'le', c: 30, a: 15, m: 5, hold: 1, txt: ['Huishoudaccu raakt leeg', 'Huishoudaccu bijna leeg'] },
+  starter: { op: 'lt', c: 12.2, a: 11.9, m: .2, hold: 1, txt: ['Startaccu raakt leeg', 'Startaccu bijna leeg'] },
+  gas:     { op: 'le', c: 25, a: 10, m: 5, hold: 1, txt: ['Gas raakt op', 'Gas bijna op'] },
+  freezer: { op: 'gt', c: -12, a: -5, m: 2, hold: 15, txt: ['Vriezer te warm', 'Vriezer ontdooit'] },
+  fridge:  { op: 'gt', c: 7, a: 10, m: 2, hold: 15, txt: ['Koelkast te warm', 'Koelkast veel te warm'] },
+};
+const beyond = (v, thr, op) => op === 'le' ? v <= thr : op === 'lt' ? v < thr : op === 'ge' ? v >= thr : v > thr;
+const cleared = (v, thr, th) => th.op[0] === 'l' ? v > thr + th.m : v < thr - th.m;
+// What a chart shows. A pair charts together; Binnen+Buiten can switch to humidity.
+const CH = {
+  fresh:    { area: 'water',   title: 'Vers water',          icon: 'water',   series: ['fresh'],              cards: ['fresh'], strips: ['pump', 'boiler'] },
+  gray:     { area: 'water',   title: 'Grijs water',         icon: 'gray',    series: ['gray'],               cards: ['gray'],  strips: ['pump', 'boiler'] },
+  inout:    { area: 'klimaat', title: 'Binnen en buiten',    icon: 'house',   series: ['indoor', 'outdoor'],  cards: ['indoor', 'outdoor'], hum: ['indoorH', 'outdoorH'] },
+  koel:     { area: 'klimaat', title: 'Koelkast en vriezer', icon: 'fridge',  series: ['fridge', 'freezer'],  cards: ['fridge', 'freezer'] },
+  pressure: { area: 'klimaat', title: 'Luchtdruk',           icon: 'gauge',   series: ['pressure'],           cards: ['pressure'] },
+  leisure:  { area: 'energie', title: 'Huishoudaccu',        icon: 'battery', series: ['leisure'],            cards: ['leisure'] },
+  solar:    { area: 'energie', title: 'Zonnepanelen',        icon: 'sun',     series: ['solar'],              cards: ['solar'], fill: true },
+  shore:    { area: 'energie', title: 'Walstroom',           icon: 'plug',    series: ['shore'],              cards: ['shore'], shore: true },
+  starter:  { area: 'energie', title: 'Startaccu',           icon: 'car',     series: ['starter'],            cards: ['starter'] },
+  gas:      { area: 'energie', title: 'Gas (LPG)',           icon: 'gas',     series: ['gas'],                cards: ['gas'] },
+};
+const AREA_CH = { water: ['fresh', 'gray'], klimaat: ['inout', 'koel', 'pressure'], energie: ['leisure', 'solar', 'shore', 'starter', 'gas'] };
+// Each Area screen's items in order: a Reading (or pair) card, or an Appliance control
+const ITEMS = { water: [['fresh'], ['gray'], 'pump', 'boiler'], klimaat: [['indoor', 'outdoor'], ['fridge', 'freezer'], ['pressure']], energie: [['leisure'], ['solar'], ['shore'], ['starter'], ['gas']] };
+const isCtl = it => typeof it === 'string';
+const chOf = id => Object.keys(CH).find(k => CH[k].cards.includes(id));
+const AREA_LABEL = { water: 'Water', klimaat: 'Klimaat', energie: 'Energie' };
+const CTL = {
+  pump:   { label: 'Waterpomp', icon: 'tap',   opts: [['off', 'Uit'], ['on', 'Aan']],                 fail: 'Waterpomp reageert niet' },
+  boiler: { label: 'Boiler',    icon: 'flame', opts: [['off', 'Uit'], ['50', '50°'], ['70', '70°']], fail: 'Boiler reageert niet' },
+};
+const LAB = { off: 'Uit', on: 'Aan', '50': '50°', '70': '70°' };
+
+/* ---------------- state ---------------- */
+const params = new URLSearchParams(location.search);
+const pick = (k, ok, dflt) => ok.includes(params.get(k)) ? params.get(k) : dflt;
+/* ---------------- Settings: stub facts ---------------- */
+const clone = o => JSON.parse(JSON.stringify(o));
+// The fixed list of Pins ("What an Appliance's Pin assignment consists of"), and the 40-pin header as it sits on the Pi
+const PINS = [4, 17, 18, 22, 23, 24, 25, 26, 27];
+const HDR = ['3V3', '5V', 2, '5V', 3, 'GND', 4, 14, 'GND', 15, 17, 18, 27, 'GND', 22, 23, '3V3', 24, 10, 'GND', 9, 25, 11, 8, 'GND', 7, 0, 1, 5, 'GND', 6, 12, 13, 'GND', 19, 16, 26, 20, 'GND', 21];
+const PHYS = Object.fromEntries(PINS.map(p => [p, HDR.indexOf(p) + 1]));
+const BUSY = 26;                           // the Pin the "GPIO26 in use" simulation has the kernel report in use
+const POS = { pump: [['on', 'Aan']], boiler: [['50', '50°'], ['70', '70°']] };
+const KIND = { '3v3': '3,3 V', '0v': '0 V' };
+const MAP0 = { pump: { kind: '3v3', pins: { on: 4 } }, boiler: { kind: '3v3', pins: { '50': 18, '70': 23 } } };   // today's wiring
+const mkMap = (dev, empty) => ({ rep: empty ? { kind: '3v3', pins: {} } : clone(MAP0[dev]), draft: null, saved: null, st: 'confirmed', health: empty ? 'nopin' : 'ok', seq: 0 });
+const PROG = { pins: { name: 'Pin service', ver: 'v1.0.0', icon: 'chip' }, z2m: { name: 'Zigbee2MQTT', ver: 'v2.14.3', icon: 'radio' }, wifi: { name: 'Wi-Fi', icon: 'wifi' } };
+const SENS = [
+  { id: 'indoor',  name: 'Binnen',     reads: 'Temperatuur, vocht, luchtdruk', via: 'z2m', batt: 74, lq: 57, rds: ['indoor', 'indoorH', 'pressure'] },
+  { id: 'outdoor', name: 'Buiten',     reads: 'Temperatuur, vocht',            via: 'z2m', batt: 81, lq: 31, rds: ['outdoor', 'outdoorH'] },
+  { id: 'fridge',  name: 'Koelkast',   reads: 'Temperatuur',                   via: 'z2m', batt: 66, lq: 44, rds: ['fridge'] },
+  { id: 'freezer', name: 'Vriezer',    reads: 'Temperatuur',                   via: 'z2m', batt: 52, lq: 14, rds: ['freezer'] },
+  { id: 'fresh',   name: 'Vers water', reads: 'Niveau',                        via: 'wifi', rssi: -61,      rds: ['fresh'] },
+];
+const GROUPS = [['pins', ['pump', 'boiler']], ['z2m', ['indoor', 'outdoor', 'fridge', 'freezer']], ['wifi', ['fresh']]];
+const DASH = { ver: 'v2.3.0', newer: 'v2.4.0' };
+const HINTS = ['Pinnen kies je op het scherm in Lars.', 'Alleen te wijzigen op het scherm in Lars.', 'Pinnen wijzigen kan alleen op het paneel in Lars.'];
+const NOTES = [
+  'Relais die bij 0 V schakelen, hebben een pull-up-weerstand nodig. Anders gaan ze aan terwijl de Pi opstart.',
+  'Zonder pull-up-weerstand op de ingang staat dit relais aan zolang de Pi opstart, zo’n 20 seconden.',
+  'Alleen met een pull-up-weerstand op elke relaisingang blijft dit relais uit terwijl Lars opstart.',
+];
+
+const S = {
+  v: pick('variant', ['A', 'B', 'C'], 'A'),
+  theme: pick('theme', ['light', 'dark', 'system'], 'light'),
+  device: pick('device', ['both', 'panel', 'phone'], 'auto'),
+  data: 'today',                             // Settings lists only fitted Sensors, so the Overview shows today's too
+  dist: 'off',
+  pair: 'mixed',
+  entry: pick('entry', ['item', 'gear'], 'item'),
+  hint: +pick('hint', ['1', '2', '3'], '1'),
+  note: +pick('note', ['1', '2', '3'], '1'),
+  sim: { offline: false, failNext: false, stale: false, unknown: false, caution: false, alarm: false, sensorBatt: false, pumpLong: false,
+         pinsDown: false, z2mDown: false, fresh: false, pinBusy: false, saveFail: false, savePinFail: false, clock: false, oldCopy: false },
+  pump:   { reported: 'off', target: null, status: 'confirmed', seq: 0, since: NOW - 95 * MIN },
+  boiler: { reported: '50',  target: null, status: 'confirmed', seq: 0, since: NOW - 130 * MIN },
+  map: { pump: mkMap('pump'), boiler: mkMap('boiler') },
+  st: { panel: { item: 'pump', tab: 'pinnen', open: 'pump:on', active: null }, phone: { item: null, tab: 'status' } },
+  confirm: null,
+  nav: { panel: { tab: 'instellingen' }, phone: { tab: 'instellingen' } },
+  sel: { panel: {}, phone: {} },             // chart per Area, per device
+  range: { panel: pick('range', ['24', '7'], '24'), phone: pick('range', ['24', '7'], '24') },
+  hum: { panel: false, phone: false },
+  hidden: { panel: false, phone: false },
+  restoredUntil: 0, collapsed: false, reveal: null,
+};
+const themeOf = () => S.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : S.theme;
+
+/* ---------------- helpers ---------------- */
+const dec = (v, n = 1) => v.toFixed(n).replace('.', ',').replace('-', '−');
+const clampP = v => Math.max(0, Math.min(100, v));
+const hhmm = t => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+const wday = t => new Date(t).toLocaleDateString('nl-NL', { weekday: 'short' }).replace('.', '');
+const isPlanned = id => S.data === 'today' && !R[id].live;
+const loudFirst = (a, b) => (b.level === 'alarm') - (a.level === 'alarm');
+let HC = {};                                 // per-render cache
+function hist(id) {
+  if (id in HC) return HC[id];
+  if (isPlanned(id)) return HC[id] = null;
+  let a = H[id];
+  const ramp = (target, hours, plateau, step) => {
+    a = a.slice(); const K = hours * PER_H, P = plateau * PER_H, s = N - 1 - K;
+    for (let i = s; i < N; i++) if (a[i] != null) a[i] = Math.round((a[i] + (target - a[i]) * smooth((i - s) / (K - P))) / step) * step;
+  };
+  if (S.sim.caution && id === 'fresh') ramp(22, 6, 1, 1);
+  if (S.sim.alarm && id === 'freezer') ramp(-4, 4, 1.2, .1);
+  if (S.sim.alarm && id === 'gray') ramp(92, 6, 1, 1);
+  if (S.sim.stale && STALE_H[id]) { a = a.slice(); nullOut(a, NOW - STALE_H[id] * HOUR + STEP, NOW); }
+  return HC[id] = a;
+}
+const cur = id => lastVal(hist(id));
+function warnsOf(id, v) {
+  const out = [], th = THS[id];
+  if (th && v != null) {
+    if (beyond(v, th.a, th.op)) out.push({ level: 'alarm', text: th.txt[1] });
+    else if (beyond(v, th.c, th.op)) out.push({ level: 'caution', text: th.txt[0] });
+  }
+  if (id === 'freezer' && S.sim.sensorBatt) out.push({ level: 'caution', text: 'Sensorbatterij bijna leeg' });
+  return out.sort(loudFirst);
+}
+const shoreOn = () => inIv(NOW - 1, SHORE);
+function kwhToday() { let s = 0; for (let i = idxOf(midnight(NOW)); i < N; i++) s += H.solar[i] * (5 / 60) / 1000; return s; }
+function fmtDur(ms) { const m = Math.max(1, Math.round(ms / MIN)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} u`; }
+const fmtHours = h => h < 1 ? `${Math.max(5, Math.round(h * 12) * 5)} min` : `${Math.round(h)} u`;
+function charge() {
+  const net = (H.netW[N - 1] + H.netW[N - 2] + H.netW[N - 3]) / 3, A = net / 12.8, soc = cur('leisure');
+  if (A > .3) return { txt: `laden · +${dec(A)} A`, left: soc >= 99 ? 'vol' : `vol over ${fmtHours((100 - soc) / A)}` };
+  return { txt: `ontladen · −${dec(-A)} A`, left: `nog ca. ${fmtHours(soc / Math.max(.3, -A))}` };
+}
+function fmtV(id, v) {
+  const k = R[id].kind;
+  if (k === 'level' || k === 'pct') return `${Math.round(v)}%`;
+  if (k === 'temp') return `${dec(v)}°`;
+  if (k === 'hpa') return `${Math.round(v)} hPa`;
+  if (k === 'watt') return `${Math.round(v)} W`;
+  return `${dec(v)} V`;
+}
+function bigVal(x) {
+  const v = x.v, k = x.r.kind;
+  if (k === 'level' || k === 'pct') return `${Math.round(v)}<span class="unit">%</span>`;
+  if (k === 'temp') return `${dec(v)}°`;
+  if (k === 'hpa') return `${Math.round(v)}<span class="unit"> hPa</span>`;
+  if (k === 'watt') return `${Math.round(v)}<span class="unit"> W</span>`;
+  return `${dec(v)}<span class="unit"> V</span>`;
+}
+function now() { const d = new Date(); return { time: d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }), date: d.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) }; }
+const cdot = () => `<span class="cdot ${S.sim.offline ? 'off' : ''}" title="verbinding met Lars"></span>`;
+
+/* ---------------- Overview (as decided, for context) ---------------- */
+function view(id) {
+  const r = R[id];
+  if (isPlanned(id)) return { id, r, planned: true };
+  const v = cur(id), stale = !!(S.sim.stale && STALE_H[id]);
+  return { id, r, v, stale, age: stale ? `${STALE_H[id]} u geleden` : S.sim.offline ? '1 min geleden' : '', warn: warnsOf(id, v)[0] || null };
+}
+const overviewExtra = id => id === 'leisure' ? charge().txt : id === 'shore' ? (shoreOn() ? 'aangesloten' : 'niet aangesloten') : '';
+function rdInner(id, size) {
+  const vm = view(id), r = vm.r;
+  const lbl = `<div class="lbl">${ic(r.icon)}<span class="t">${r.label}</span></div>`;
+  if (vm.planned) return `<div class="rd ${size}">${lbl}<div class="nosensor">Nog geen sensor</div></div>`;
+  const age = vm.age ? `<span class="age">${ic('clock')}${vm.age}</span>` : '';
+  const extra = overviewExtra(id), val = `<span class="val">${bigVal(vm)}</span>`;
+  if (size === 's') return `<div class="rd s ${vm.stale ? 'dim' : ''}"><div class="lcol">${lbl}${extra ? `<div class="extra">${extra}</div>` : ''}</div><div class="vline">${age}${val}</div></div>`;
+  const g = r.kind === 'level' ? `<div class="lvl ${vm.warn ? vm.warn.level : ''}" style="--p:${clampP(vm.v)}"><i></i></div>` : '';
+  return `<div class="rd ${size} ${g && (size === 'xl' || size === 'l') ? 'tank' : ''} ${vm.stale ? 'dim' : ''}">${lbl}<div class="vline">${val}${age}</div>${g}${extra ? `<div class="extra">${extra}</div>` : ''}</div>`;
+}
+const wmark = (w, dim) => `<div class="wmark ${w.level} ${dim ? 'dimw' : ''}"><span class="wtag">${ic('alert')}${w.level === 'alarm' ? 'Alarm' : 'Let op'}</span><span class="wt">${w.text}</span></div>`;
+function card(inner, o = {}) {
+  const nav = o.nav ? ` data-nav="${o.nav}"${o.pick ? ` data-pick="${o.pick}"` : ''}` : '';
+  return `<div class="card ${o.cls || ''}${o.nav ? ' tap' : ''}${o.warn ? ' w-' + o.warn.level : ''}"${o.area ? ` data-area="${o.area}"` : ''}${nav}>${o.nav ? `<span class="go">${ic('chev')}</span>` : ''}${inner}${o.warn ? wmark(o.warn, o.warnDim) : ''}</div>`;
+}
+function rcard(ids, size, o = {}) {
+  ids = [].concat(ids);
+  const vms = ids.map(view);
+  const inner = ids.length > 1 ? `<div class="multi">${ids.map(id => rdInner(id, size)).join('')}</div>` : rdInner(ids[0], size);
+  const wv = vms.filter(v => v.warn).sort((a, b) => loudFirst(a.warn, b.warn))[0];
+  return card(inner, { ...o, pick: chOf(ids[0]), area: R[ids[0]].area, warn: wv && wv.warn, warnDim: wv && wv.stale, cls: vms.every(v => v.planned) ? 'planned' : '' });
+}
+function accuCard(o = {}) {
+  const a = view('leisure'), s = view('solar');
+  return card(rdInner('leisure', 'm') + `<div class="sub">${rdInner('solar', 's')}</div>`, { ...o, pick: 'leisure', area: 'energie', warn: a.warn, warnDim: a.stale, cls: a.planned && s.planned ? 'planned' : '' });
+}
+function ctlWarn(dev, c) {
+  if (S.sim.pinsDown || S.map[dev].health !== 'ok') return null;
+  if (c.status === 'unknown' || c.reported == null || c.reported === 'off') return null;
+  const on = Date.now() - c.since;
+  if (dev === 'pump' && on >= 30 * MIN) return { level: 'caution', text: 'Staat al 30 min aan' };
+  if (dev === 'boiler' && on >= 3 * HOUR) return { level: 'caution', text: 'Staat al 3 u aan' };
+  return null;
+}
+// An Appliance control showing what Lars reports. o.dur adds "Al 12 min aan" (Area screens).
+function ctl(dev, size, o = {}) {
+  const c = S[dev], locked = S.sim.offline, h = S.map[dev].health;
+  // "What Settings shows as status": an Appliance the pin service can't drive says why and can't be tapped;
+  // while the pin service is stopped its Appliances are Unknown
+  const why = locked ? null : h === 'nopin' ? 'Geen pin gekozen' : h === 'pinfail' ? 'Pin werkt niet' : null;
+  const reported = S.sim.pinsDown || why ? null : c.reported;
+  const shown = why ? null : locked ? reported : c.status === 'pending' ? c.target : reported;
+  const isOn = shown != null && shown !== 'off';
+  const unknown = !locked && !why && c.status !== 'pending' && reported == null;
+  const dis = locked || why;
+  let word;
+  if (locked) word = `<span class="word lock">${ic('lock')}Geen verbinding</span>`;
+  else if (why) word = `<span class="word lock">${ic(h === 'nopin' ? 'chip' : 'x')}${why}</span>`;
+  else if (c.status === 'pending') word = `<span class="word pend"><i class="spin"></i>bezig…</span>`;
+  else if (unknown) word = `<span class="word unk">${ic('q')}Onbekend</span>`;
+  else word = `<span class="word">${LAB[reported]}</span>`;
+  const segs = CTL[dev].opts.map(([v, l]) => {
+    const sel = v === shown;
+    return `<button class="seg${sel ? ' sel' : ''}${sel && v !== 'off' ? ' on' : ''}${sel && c.status === 'pending' && !dis ? ' pend' : ''}" data-act="${dev}:${v}"${dis ? ' disabled' : ''}>${l}</button>`;
+  }).join('');
+  const fail = c.status === 'failed' && !dis ? `<div class="fail">${ic('x')}${CTL[dev].fail}</div>` : '';
+  const dur = o.dur && !unknown && !why && c.status !== 'pending' && reported && reported !== 'off'
+    ? `<div class="dd"><span class="ln">Al ${fmtDur(Date.now() - c.since)} ${dev === 'pump' ? 'aan' : `op ${c.reported}°`}</span></div>` : '';
+  const head = `<div class="head"><div class="lbl">${ic(CTL[dev].icon)}<span class="t">${CTL[dev].label}</span></div>${word}</div>`;
+  return card(`<div class="ctl ${size}${unknown ? ' unk' : ''}">${head}<div class="segs">${segs}</div>${dur}${fail}</div>`, { cls: 'ctlcard' + (isOn ? ' isOn' : ''), area: 'water', warn: ctlWarn(dev, c) });
+}
+function areaWarn(area) {
+  const ws = Object.keys(CH).filter(k => CH[k].area === area).flatMap(k => CH[k].cards).flatMap(id => isPlanned(id) ? [] : warnsOf(id, cur(id)));
+  if (area === 'water') ws.push(ctlWarn('pump', S.pump), ctlWarn('boiler', S.boiler));
+  return ws.filter(Boolean).sort(loudFirst)[0] || null;
+}
+const alarms = () => ['freezer', 'gray', 'fresh', 'fridge', 'leisure', 'starter', 'gas'].filter(id => !isPlanned(id)).map(id => ({ id, v: cur(id), w: warnsOf(id, cur(id))[0] })).filter(x => x.w && x.w.level === 'alarm');
+function banner(d) {
+  const al = alarms();
+  const mode = S.sim.offline ? 'conn' : Date.now() < S.restoredUntil ? 'ok' : (al.length && !S.hidden[d]) ? 'alarm' : '';
+  if (mode === 'conn') return `<div class="banner conn">${ic('wifioff')}<span class="bt">Geen verbinding met Lars, opnieuw verbinden…</span><button data-act="retry">Nu opnieuw proberen</button></div>`;
+  if (mode === 'ok') return `<div class="banner ok"><span class="bt">Verbinding hersteld</span></div>`;
+  if (mode === 'alarm') {
+    const a = al[0];
+    return `<div class="banner alarm" data-nav="${d}.tab.${R[a.id].area}" data-pick="${chOf(a.id)}">${ic('alert')}<span class="bt">Alarm · ${a.w.text} · ${fmtV(a.id, a.v).replace('°', ' °C')}${al.length > 1 ? `<span class="more">+${al.length - 1}</span>` : ''}</span><button data-act="hide:${d}">Verbergen</button></div>`;
+  }
+  return '';
+}
+const TABS = [['home', 'Overzicht', 'home'], ['water', 'Water', 'water'], ['klimaat', 'Klimaat', 'klimaat'], ['energie', 'Energie', 'energie']];
+// Settings is either a fifth rail item and tab (&entry=item) or a gear by the connection dot (&entry=gear). Never a dot.
+const tabsFor = () => S.entry === 'item' ? [...TABS, ['instellingen', 'Instellingen', 'gear']] : TABS;
+const gearBtn = (d, tab) => `<button class="gearb${tab === 'instellingen' ? ' sel' : ''}" data-nav="${d}.tab.instellingen" aria-label="Instellingen">${ic('gear')}</button>`;
+function railHtml(d, tab) {
+  const n = now(), gear = S.entry === 'gear';
+  return `<nav class="rail"><div class="brand">${BEAR}<span>Lars</span></div>
+    <div class="rclock"><div class="time">${n.time}</div><div class="date">${n.date}</div></div>
+    ${tabsFor().map(([k, l, icn]) => { const w = AREA_LABEL[k] ? areaWarn(k) : null;
+      return `<button class="railitem ${tab === k ? 'sel' : ''}" data-area="${k}" data-nav="${d}.tab.${k}">${ic(icn)}<span>${l}</span>${w ? `<i class="adot ${w.level}"></i>` : ''}</button>`; }).join('')}
+    <div class="foot${gear ? ' withgear' : ''}">${cdot()}${gear ? gearBtn(d, tab) : ''}</div></nav>`;
+}
+function tabbarHtml(d, tab) {
+  const ts = tabsFor();
+  return `<nav class="tabbar" style="grid-template-columns: repeat(${ts.length}, 1fr)">${ts.map(([k, l, icn]) => { const w = AREA_LABEL[k] ? areaWarn(k) : null;
+    return `<button class="tab ${tab === k ? 'sel' : ''}" data-area="${k}" data-nav="${d}.tab.${k}">${ic(icn)}<span>${l}</span>${w ? `<i class="adot ${w.level}"></i>` : ''}</button>`; }).join('')}</nav>`;
+}
+function homePanel(d) {
+  const nav = k => `${d}.tab.${k}`;
+  return `<div class="home">
+    <div class="row3">${ctl('pump', 'xl')}${rcard('fresh', 'xl', { nav: nav('water') })}${ctl('boiler', 'xl')}</div>
+    <div class="row4">${rcard('gray', 'm', { nav: nav('water') })}${rcard(['indoor', 'outdoor'], 'm', { nav: nav('klimaat') })}${accuCard({ nav: nav('energie') })}${rcard(['fridge', 'freezer'], 'm', { nav: nav('klimaat') })}</div>
+    <div class="row3 strip">${['shore', 'starter', 'gas'].map(id => rcard(id, 's', { nav: nav('energie') })).join('')}</div></div>`;
+}
+function homePhone(d) {
+  const nav = k => `${d}.tab.${k}`;
+  return `${ctl('pump', 'l')}${ctl('boiler', 'l')}${rcard('fresh', 'l', { nav: nav('water') })}
+    <div class="g2">${rcard('gray', 'm', { nav: nav('water') })}${rcard(['indoor', 'outdoor'], 'm', { nav: nav('klimaat') })}${accuCard({ nav: nav('energie') })}${rcard(['fridge', 'freezer'], 'm', { nav: nav('klimaat') })}</div>
+    <div class="list">${['shore', 'starter', 'gas'].map(id => rcard(id, 's', { nav: nav('energie') })).join('')}</div>`;
+}
+
+/* ---------------- Area screens: cards ---------------- */
+function avm(id) {
+  const r = R[id];
+  if (isPlanned(id)) return { id, r, planned: true, ws: [] };
+  const v = cur(id), stale = !!(S.sim.stale && STALE_H[id]);
+  return { id, r, v, stale, ws: warnsOf(id, v), age: stale ? `${STALE_H[id]} u geleden` : AGE[id] };
+}
+function details(id, v) {
+  const out = { sec: '', lines: [] };
+  if (id === 'fresh' || id === 'gray') out.sec = `ca. ${Math.round(v / 100 * CAP[id] / 5) * 5} L`;
+  if (id === 'indoor' || id === 'outdoor') { const h = cur(id + 'H'); if (h != null) out.sec = `${Math.round(h)}% vocht`; }
+  if (id === 'leisure') { const c = charge(); out.lines.push(c.txt, c.left); }
+  if (id === 'solar') out.lines.push(`vandaag ${dec(kwhToday())} kWh`);
+  if (id === 'shore') out.lines.push(shoreOn() ? 'aangesloten' : 'niet aangesloten');
+  return out;
+}
+const wstack = ws => ws.length ? `<div class="wstack">${ws.map(w => wmark(w, w.dim)).join('')}</div>` : '';
+function areading(x, o) {
+  const lbl = `<div class="lbl">${ic(x.r.icon)}<span class="t">${x.r.label}</span></div>`;
+  if (x.planned) return `<div class="ar">${lbl}<div class="nosensor">Nog geen sensor</div></div>`;
+  const dt = details(x.id, x.v), wl = x.ws[0] ? x.ws[0].level : '';
+  const isLvl = x.r.kind === 'level', useTank = isLvl && o.tank && !o.compact && !o.row;
+  const tank = useTank ? `<div class="tankv ${wl}" style="--p:${clampP(x.v)}"><i></i></div>` : '';
+  const bar = isLvl && !useTank ? `<div class="lvl ${wl}" style="--p:${clampP(x.v)}"><i></i></div>` : '';
+  const dd = `<div class="dd">${dt.sec ? `<span class="sec">${dt.sec}</span>` : ''}${dt.lines.map(l => `<span class="ln">${l}</span>`).join('')}<span class="ago">${x.stale ? ic('clock') : ''}${x.age}</span></div>`;
+  return `<div class="ar${x.stale ? ' stale' : ''}">${lbl}<div class="arb"><div class="arm"><div class="vv"><span class="val">${bigVal(x)}</span></div>${bar}${dd}</div>${tank}</div></div>`;
+}
+// An Area-screen card for a Reading or a pair. o: { d, sel, tank, compact, row }
+function acard(ids, o) {
+  const key = chOf(ids[0]), vms = ids.map(avm), area = R[ids[0]].area;
+  const planned = vms.every(x => x.planned);
+  const ws = vms.flatMap(x => x.ws.map(w => ({ ...w, dim: x.stale }))).sort(loudFirst);
+  const inner = ids.length > 1 ? `<div class="pair">${vms.map(x => areading(x, o)).join('')}</div>` : areading(vms[0], o);
+  const cls = ['card', 'acard', o.row && 'row', o.compact && 'compact', planned && 'planned', !planned && o.sel === key && 'sel', ws[0] && 'w-' + ws[0].level].filter(Boolean).join(' ');
+  return `<div class="${cls}" data-area="${area}"${planned ? '' : ` data-sel="${o.d}.${key}"`}>${inner}${wstack(ws)}</div>`;
+}
+function heroCard(area, d, key) {
+  const vms = CH[key].cards.map(avm);
+  const ws = vms.flatMap(x => x.ws.map(w => ({ ...w, dim: x.stale }))).sort(loudFirst);
+  const info = vms.length > 1 ? `<div class="hpair">${vms.map(x => areading(x, { tank: true })).join('')}</div>` : areading(vms[0], { tank: true });
+  return `<div class="card acard hero sel${ws[0] ? ' w-' + ws[0].level : ''}" data-area="${area}"><div class="hinfo">${info}${wstack(ws)}</div>${chartBox(d, area, key, { bare: true, noTitle: true })}</div>`;
+}
+
+/* ---------------- Area screens: the chart's frame ---------------- */
+const seriesIds = (d, key) => CH[key].hum && S.hum[d] ? CH[key].hum : CH[key].series;
+// Decided: Binnen+Buiten share one chart; Koelkast+Vriezer stack two charts on one time axis ("mixed")
+const stacked = key => S.pair === 'two' || (S.pair === 'mixed' && key === 'koel');
+const swatch = j => `<svg class="sw" viewBox="0 0 22 8"><line x1="2" y1="4" x2="20" y2="4" ${j ? 'stroke-dasharray="5 4" stroke-linecap="butt"' : ''}/></svg>`;
+function minMax(a, range) {
+  if (!a) return null;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = range === '24' ? N - 1 - 24 * PER_H : 0; i < N; i++) { const v = a[i]; if (v == null) continue; if (v < lo) lo = v; if (v > hi) hi = v; }
+  return lo === Infinity ? null : [lo, hi];
+}
+function chartBox(d, area, key, o = {}) {
+  const wrap = (inner, cls = '') => o.bare ? `<div class="chartin ${cls}">${inner}</div>` : `<div class="card chartcard ${cls}" data-area="${area}">${inner}</div>`;
+  if (!key) return wrap(`<div class="chead"><div class="ttl">Verloop</div></div><div class="cempty">Nog geen verloop: ${AREA_LABEL[area]} heeft nog geen sensoren</div>`);
+  const c = CH[key], ids = seriesIds(d, key), range = S.range[d], pairOne = ids.length > 1 && !stacked(key);
+  const mm = ids.map((id, j) => {
+    const m = minMax(hist(id), range); if (!m) return '';
+    const name = ids.length > 1 ? `${pairOne ? swatch(j) : ''}<b>${R[id].label}</b>` : '';
+    return `<span class="mmi">${name}${key === 'solar' ? `max ${fmtV(id, m[1])}` : `min ${fmtV(id, m[0])} · max ${fmtV(id, m[1])}`}</span>`;
+  }).join('');
+  const hum = c.hum ? `<span class="rsw"><button class="${S.hum[d] ? '' : 'sel'}" data-act="hum:${d}:0">Temperatuur</button><button class="${S.hum[d] ? 'sel' : ''}" data-act="hum:${d}:1">Vocht</button></span>` : '';
+  const rsw = `<span class="rsw"><button class="${range === '24' ? 'sel' : ''}" data-act="range:${d}:24">24 u</button><button class="${range === '7' ? 'sel' : ''}" data-act="range:${d}:7">7 dagen</button></span>`;
+  const title = o.noTitle ? '' : `<div class="ttl">${ic(c.icon)}<span>${c.title}</span></div>`;
+  const off = S.sim.offline ? `<span class="coff">${ic('clock')}niet bijgewerkt</span>` : '';
+  return wrap(`<div class="chead">${title}${hum}<span class="grow"></span>${off}${rsw}</div><div class="mm">${mm}</div>
+    <div class="plot" data-plot="${d}" data-key="${key}"><div class="tip" hidden></div></div>`, S.sim.offline ? 'offline' : '');
+}
+
+/* ---------------- Area screens: A · Onder, as decided (for context) ---------------- */
+function selOf(d, area) {
+  const live = k => CH[k].series.some(id => !isPlanned(id));
+  const k = S.sel[d][area];
+  return k && live(k) ? k : AREA_CH[area].find(live) || null;
+}
+function areaScreen(area, d) {
+  const sel = selOf(d, area), P = d === 'panel', it = ITEMS[area];
+  const cell = (x, o = {}) => isCtl(x) ? ctl(x, P ? 'm' : 'l', { dur: true }) : acard(x, { d, sel, tank: true, ...o });
+  let cards;
+  if (P) cards = `<div class="arow${area === 'klimaat' ? ' kl' : ''}">${it.map(x => cell(x, { compact: it.length > 4 })).join('')}</div>`;
+  else if (area === 'water') cards = `<div class="g2">${cell(it[0])}${cell(it[1])}</div>${cell(it[2])}${cell(it[3])}`;
+  else if (area === 'klimaat') cards = it.map(x => cell(x)).join('');
+  else cards = `<div class="g2">${it.map(x => cell(x, { compact: true })).join('')}</div>`;
+  return `<div class="ascreen vA" data-area="${area}">${cards}${chartBox(d, area, sel)}</div>`;
+}
+
+/* ---------------- Settings: what each row knows ---------------- */
+const isAppl = id => id === 'pump' || id === 'boiler';
+const other = dev => dev === 'pump' ? 'boiler' : 'pump';
+const gp = p => `GPIO${p}`;
+const posLabel = (dev, k) => `${CTL[dev].label} ${LAB[k]}`;
+const progUp = k => k === 'pins' ? !S.sim.pinsDown : k === 'z2m' ? !S.sim.z2mDown : true;
+// A group's header: the program in between, its state and version. Wi-Fi Sensors have no program in between.
+function progHead(k) {
+  const P = PROG[k], up = progUp(k);
+  const st = P.ver ? `<span class="pst">· ${up ? 'actief' : '<b>gestopt</b>'} · ${P.ver}</span>` : '';
+  return `<div class="sgh${up ? '' : ' down'}">${ic(P.icon)}<span>${P.name}</span>${st}</div>`;
+}
+const progLine = k => k === 'wifi' ? 'Rechtstreeks via Wi-Fi' : `${PROG[k].name} · ${progUp(k) ? 'actief' : 'gestopt'} · ${PROG[k].ver}`;
+// "Reageert" is the cards' staleness rule, plus "or its program stopped" ("What Settings shows as status")
+function factsOf(id) {
+  if (isAppl(id)) {
+    const m = S.map[id], pins = POS[id].map(([k]) => m.rep.pins[k]).filter(p => p != null);
+    const f = { id, name: CTL[id].label, icon: CTL[id].icon, area: 'water', reads: `Relais schakelt bij ${KIND[m.rep.kind]}`,
+                conn: pins.length && m.health !== 'nopin' ? pins.map(gp).join(', ') : '–', connIcon: 'chip', via: 'pins' };
+    if (S.sim.pinsDown) return { ...f, ok: false, word: 'Reageert niet', age: '2 min geleden' };
+    if (m.health === 'nopin') return { ...f, ok: false, word: 'Geen pin gekozen' };
+    if (m.health === 'pinfail') return { ...f, ok: false, word: 'Pin werkt niet', age: 'zojuist' };
+    return { ...f, ok: true, word: 'Reageert', age: 'zojuist' };
+  }
+  const s = SENS.find(x => x.id === id), stale = !!(S.sim.stale && STALE_H[id]), down = s.via === 'z2m' && S.sim.z2mDown;
+  const batt = s.batt == null ? null : id === 'freezer' && S.sim.sensorBatt ? 18 : s.batt;
+  const sig = s.via === 'wifi'
+    ? { w: s.rssi >= -67 ? 'goed' : s.rssi >= -80 ? 'matig' : 'zwak', n: `${String(s.rssi).replace('-', '−')} dBm` }
+    : { w: s.lq >= 40 ? 'goed' : s.lq >= 20 ? 'matig' : 'zwak', n: s.lq };
+  const ok = !stale && !down;
+  return { id, name: s.name, icon: R[id].icon, area: R[id].area, reads: s.reads, conn: s.via === 'wifi' ? 'Wi-Fi' : 'Zigbee', connIcon: s.via === 'wifi' ? 'wifi' : 'radio', via: s.via,
+           ok, word: ok ? 'Reageert' : 'Reageert niet', age: stale ? `${STALE_H[id]} u geleden` : AGE[id], batt, battLow: batt != null && batt <= 20, sig };
+}
+function liveHtml(f) {
+  if (f.ok) return `<span class="f">${ic('check')}<span>Reageert <span class="mut">· ${f.age}</span></span></span>`;
+  const icn = f.word === 'Geen pin gekozen' ? 'chip' : f.word === 'Pin werkt niet' ? 'x' : 'clock';
+  return `<span class="f no">${ic(icn)}<span>${f.word}${f.age ? ` <span class="mut">· ${f.age}</span>` : ''}</span></span>`;
+}
+const connHtml = f => `<span class="f">${ic(f.connIcon)}<span>${f.conn}</span></span>`;
+const battHtml = f => f.batt == null ? '' : `<span class="f${f.battLow ? ' low' : ''}">${ic('battery')}<span>${f.batt}%</span></span>`;
+const sigHtml = f => f.sig ? `<span class="f">${ic('signal')}<span>Signaal ${f.sig.w} <span class="mut">(${f.sig.n})</span></span></span>` : '';
+const battWarn = f => f.battLow ? wmark({ level: 'caution', text: 'Sensorbatterij bijna leeg' }) : '';
+const hintHtml = () => `<div class="st-hint">${ic('lock')}<span>${HINTS[S.hint - 1]}</span></div>`;
+const noteHtml = () => `<div class="pmnote">${ic('info')}<span>${NOTES[S.note - 1]}</span></div>`;
+const clockHtml = d => d === 'phone' && S.sim.clock ? `<div class="st-hint">${ic('clock')}<span>Klok van Lars loopt 3 u achter</span></div>` : '';
+function versionHtml(d) {
+  const old = d === 'phone' && S.sim.oldCopy;
+  return `<div class="ver">${ic('info')}<span>Dashboard <b>${DASH.ver}</b></span>${old ? `<span>· Lars heeft ${DASH.newer}</span><button class="btn sm" data-act="noop">Bijwerken</button>` : ''}</div>`;
+}
+function srow(id, d) {
+  const f = factsOf(id);
+  const name = `<div class="nmc" data-area="${f.area}"><div class="lbl">${ic(f.icon)}<span class="t">${f.name}</span></div><div class="rd2">${f.reads}</div></div>`;
+  if (d === 'phone') return `<div class="srow">${name}<div class="fl">${liveHtml(f)}</div><div class="fl">${connHtml(f)}${battHtml(f)}${sigHtml(f)}</div>${battWarn(f)}</div>`;
+  return `<div class="srow">${name}${connHtml(f)}${liveHtml(f)}${battHtml(f) || '<span></span>'}${sigHtml(f) || '<span></span>'}${battWarn(f)}</div>`;
+}
+const statusGroups = d => GROUPS.map(([k, ids]) => `<div class="card sg">${progHead(k)}${ids.map(id => srow(id, d)).join('')}</div>`).join('');
+
+/* ---------------- Settings: the Pin mapping and its draft ---------------- */
+const sameMap = (dev, a, b) => a.kind === b.kind && POS[dev].every(([k]) => a.pins[k] === b.pins[k]);
+const draftOf = dev => S.map[dev].draft || S.map[dev].rep;
+const dirty = dev => !!S.map[dev].draft;
+// The Panel shows its draft, or the saved values while they're applied; a Phone only what the pin service reports
+function shownMap(dev, d) { const m = S.map[dev]; return d === 'phone' ? m.rep : m.st === 'pending' ? m.saved : draftOf(dev); }
+function edit(dev, fn) { const m = S.map[dev], dr = clone(draftOf(dev)); fn(dr); m.draft = sameMap(dev, dr, m.rep) ? null : dr; }
+// Picking a Pin the same Appliance already uses for its other Position swaps the two
+function setPin(dev, k, p) {
+  edit(dev, dr => {
+    const sib = Object.keys(dr.pins).find(j => j !== k && dr.pins[j] === p);
+    if (sib) { if (dr.pins[k] != null) dr.pins[sib] = dr.pins[k]; else delete dr.pins[sib]; }
+    dr.pins[k] = p;
+  });
+}
+const nextEmpty = dev => { const dr = draftOf(dev), e = POS[dev].find(([k]) => dr.pins[k] == null); return e ? `${dev}:${e[0]}` : null; };
+// Each Pin on the fixed list, for one Position: taken by the other Appliance, reported in use, or free
+function pinOpts(dev, k) {
+  const dr = draftOf(dev), o = other(dev), op = S.map[o].rep.pins;
+  return PINS.map(p => {
+    const ok = Object.keys(op).find(j => op[j] === p);
+    if (ok) return { p, dis: true, why: posLabel(o, ok) };
+    if (S.sim.pinBusy && p === BUSY) return { p, dis: true, why: 'bezet' };
+    const sib = Object.keys(dr.pins).find(j => j !== k && dr.pins[j] === p);
+    if (sib) return { p, swap: `wisselt met ${LAB[sib]}` };
+    return { p };
+  });
+}
+// The mapping's states from "Keeping Appliances safe…": Locked, Pending, Unknown (pin service stopped), Failed
+function edState(dev) {
+  const m = S.map[dev];
+  if (S.sim.offline) return { lock: true };
+  if (m.st === 'pending') return { pend: true };
+  const dr = draftOf(dev), missing = POS[dev].filter(([k]) => dr.pins[k] == null).map(([, l]) => l);
+  let why = '';
+  if (S.sim.pinsDown) why = 'Opslaan kan niet: de pin service draait niet.';
+  else if (missing.length) why = `Kies ${dirty(dev) ? 'nog ' : ''}een pin voor ${missing.join(' en ')}.`;
+  else if (dirty(dev) && S.sim.pinBusy && POS[dev].some(([k]) => dr.pins[k] === BUSY)) why = `${gp(BUSY)} is bezet. Kies een andere pin.`;
+  return { canSave: dirty(dev) && !why, why };
+}
+function trySave(dev) {
+  if (!edState(dev).canSave) return;
+  const r = S[dev].reported;
+  if (r && r !== 'off') { S.confirm = dev; return render(); }   // only when the save switches something off
+  doSave(dev);
+}
+function doSave(dev) {
+  S.confirm = null;
+  const m = S.map[dev], seq = ++m.seq, fail = S.sim.saveFail, pinBad = S.sim.savePinFail;
+  m.saved = m.draft; m.draft = null; m.st = 'pending';
+  S.sim.saveFail = S.sim.savePinFail = false;
+  render();
+  setTimeout(() => {
+    if (m.seq !== seq) return;
+    if (fail) { m.st = 'failed'; m.saved = null; }                 // snaps back to the reported mapping
+    else {
+      m.rep = m.saved; m.saved = null; m.st = 'confirmed'; m.health = pinBad ? 'pinfail' : 'ok';
+      Object.assign(S[dev], { reported: 'off', status: 'confirmed', target: null, since: Date.now() });   // saving puts it in Uit
+      if (dev === 'pump') S.sim.pumpLong = false;
+    }
+    render();
+  }, fail ? 5000 : 1200);
+}
+// ' chg' on a field the draft changed, ' pend' on one being applied
+function chgCls(dev, d, k) {
+  if (d === 'phone') return '';
+  const m = S.map[dev], mp = shownMap(dev, d), c = k === 'kind' ? mp.kind !== m.rep.kind : mp.pins[k] !== m.rep.pins[k];
+  return c ? (m.st === 'pending' ? ' pend' : ' chg') : '';
+}
+function pmHead(dev, d, e) {
+  const h = S.map[dev].health;
+  let w = '';
+  if (d === 'panel' && e.lock) w = `<span class="word lock">${ic('lock')}Geen verbinding</span>`;
+  else if (d === 'panel' && e.pend) w = `<span class="word pend"><i class="spin"></i>bezig…</span>`;
+  else if (h === 'nopin') w = `<span class="word">${ic('chip')}Geen pin gekozen</span>`;
+  else if (h === 'pinfail') w = `<span class="word">${ic('x')}Pin werkt niet</span>`;
+  return `<div class="head"><div class="lbl">${ic(CTL[dev].icon)}<span class="t">${CTL[dev].label}</span></div>${w}</div>`;
+}
+function pmFoot(dev, e) {
+  const fail = S.map[dev].st === 'failed' && !e.lock ? `<div class="fail">${ic('x')}Niet opgeslagen</div>` : '';
+  const why = e.why ? `<div class="why">${ic('info')}<span>${e.why}</span></div>` : '';
+  const revert = dirty(dev) && !e.lock ? `<button class="btn" data-act="revert:${dev}">Terugzetten</button>` : '';
+  return `<div class="pmfoot">${fail}${why}<div class="pmbtns">${revert}<button class="btn pri" data-act="save:${dev}"${e.canSave ? '' : ' disabled'}>Opslaan</button></div></div>`;
+}
+function kindRow(dev, d, dis) {
+  const mp = shownMap(dev, d);
+  if (d === 'phone') return `<div class="pmrow"><span class="k">Relais schakelt bij</span><span class="v">${KIND[mp.kind]}</span></div>`;
+  const cc = chgCls(dev, d, 'kind');
+  return `<div class="pmrow"><span class="k">Relais schakelt bij</span><span class="rsw big">${Object.entries(KIND).map(([k, l]) =>
+    `<button class="${mp.kind === k ? 'sel' + cc : ''}" data-act="kind:${dev}:${k}"${dis ? ' disabled' : ''}>${l}</button>`).join('')}</span></div>`;
+}
+// A read-only Position (every Phone)
+function roRow(dev, k, l, phys) {
+  const m = S.map[dev], p = m.rep.pins[k];
+  const v = p != null && m.health !== 'nopin' ? `${gp(p)}${phys ? ` <small>· pin ${PHYS[p]}</small>` : ''}` : '<span class="phd">Geen pin gekozen</span>';
+  return `<div class="pmrow"><span class="k">${l}</span><span class="v">${v}</span></div>`;
+}
+// One Appliance's mapping: head, its Positions (rows() differs per variant), relay kind, the 0 V note, Opslaan
+function pmCard(dev, d, rows, o = {}) {
+  const P = d === 'panel', e = P ? edState(dev) : {}, dis = !P || e.lock || e.pend, mp = shownMap(dev, d);
+  return `<div class="card pm${o.cls ? ' ' + o.cls : ''}" data-area="water">${pmHead(dev, d, e)}${o.pre || ''}${rows(dis)}${kindRow(dev, d, dis)}${mp.kind === '0v' ? noteHtml() : ''}${P ? pmFoot(dev, e) : ''}</div>`;
+}
+function confirmHtml() {
+  const dev = S.confirm, r = S[dev].reported;
+  const t = dev === 'pump' ? 'Waterpomp staat aan.' : `Boiler staat op ${LAB[r]}.`;
+  return `<div class="scrim"><div class="dlg" role="dialog" aria-modal="true"><h3>${t}</h3><p>Opslaan zet hem uit.</p>
+    <div class="dbtns"><button class="btn" data-act="cfm:no">Annuleren</button><button class="btn pri" data-act="cfm:yes">Opslaan</button></div></div></div>`;
+}
+
+/* ---------------- A · Lijst ---------------- */
+function selRow(dev, k, l, dis) {
+  const p = shownMap(dev, 'panel').pins[k], cc = chgCls(dev, 'panel', k);
+  const opts = (p == null ? '<option value="" selected disabled>Kies een pin</option>' : '')
+    + pinOpts(dev, k).map(o => `<option value="${o.p}"${o.p === p ? ' selected' : ''}${o.dis ? ' disabled' : ''}>${gp(o.p)}${o.why ? ` · ${o.why}` : o.swap ? ` · ${o.swap}` : ''}</option>`).join('');
+  return `<div class="pmrow"><span class="k">${l}</span><span class="selw${cc}"><select class="pmsel" data-pin="${dev}:${k}"${dis ? ' disabled' : ''}>${opts}</select>${ic('chev')}</span></div>`;
+}
+function settingsA(d) {
+  const P = d === 'panel';
+  const card = dev => pmCard(dev, d, dis => POS[dev].map(([k, l]) => P ? selRow(dev, k, l, dis) : roRow(dev, k, l)).join(''));
+  return `<div class="st sA"><div class="st-h">Pinnen</div>${P ? '' : hintHtml()}<div class="${P ? 'pmgrid' : 'st'}">${card('pump')}${card('boiler')}</div>
+    <div class="st-h">Status</div>${clockHtml(d)}${statusGroups(d)}${versionHtml(d)}</div>`;
+}
+
+/* ---------------- B · Per apparaat ---------------- */
+function mrow(id, d, sel) {
+  if (id === 'dash') {
+    const old = d === 'phone' && S.sim.oldCopy;
+    return `<button class="mrow${sel === 'dash' ? ' sel' : ''}" data-item="${d}:dash"><span class="lbl">${ic('info')}</span><span class="mt"><span class="nm">Dashboard</span><span class="mut">${DASH.ver}${old ? ` · Lars heeft ${DASH.newer}` : ''}</span></span>${ic('chev', 'mchev')}</button>`;
+  }
+  const f = factsOf(id);
+  const sub = isAppl(id) ? `${f.conn !== '–' ? f.conn + ' · ' : ''}${f.word}` : `${f.word} · ${f.age}`;
+  return `<button class="mrow${sel === id ? ' sel' : ''}${f.ok ? '' : ' off'}" data-item="${d}:${id}" data-area="${f.area}"><span class="lbl">${ic(f.icon)}</span>
+    <span class="mt"><span class="nm">${f.name}</span><span class="mut">${sub}</span></span>${f.battLow ? `<span class="wtag">${ic('alert')}Let op</span>` : ''}${ic('chev', 'mchev')}</button>`;
+}
+function chips(dev, k) {
+  const p = draftOf(dev).pins[k];
+  return `<div class="chips">${pinOpts(dev, k).map(o => `<button class="chip${o.p === p ? ' sel' : ''}${o.swap ? ' swap' : ''}" data-pinb="${dev}:${k}:${o.p}"${o.dis ? ' disabled' : ''}>
+    <span>${gp(o.p)}</span><small>${o.why || o.swap || `pin ${PHYS[o.p]}`}</small></button>`).join('')}</div>`;
+}
+function posRowB(dev, k, l, dis, open) {
+  const p = shownMap(dev, 'panel').pins[k], cc = chgCls(dev, 'panel', k);
+  const val = p != null ? `${gp(p)} <small>· pin ${PHYS[p]}</small>` : '<span class="phd">Kies een pin</span>';
+  return `<button class="posb${open && !dis ? ' open' : ''}${cc}" data-open="${dev}:${k}"${dis ? ' disabled' : ''}><span class="k">${l}</span><span class="v">${val}</span>${ic('chev')}</button>${open && !dis ? chips(dev, k) : ''}`;
+}
+function applDetail(dev, d) {
+  const P = d === 'panel', f = factsOf(dev), open = S.st.panel.open;
+  const pre = `<dl class="facts"><dt>Status</dt><dd>${liveHtml(f)}</dd><dt>Via</dt><dd><span class="f"><span>${progLine('pins')}</span></span></dd></dl>
+    <div class="st-h2">Pinnen</div>${P ? '' : hintHtml()}`;
+  return pmCard(dev, d, dis => POS[dev].map(([k, l]) => P ? posRowB(dev, k, l, dis, open === `${dev}:${k}`) : roRow(dev, k, l, true)).join(''), { cls: 'dcard', pre });
+}
+function sensDetail(id, d) {
+  const f = factsOf(id), s = SENS.find(x => x.id === id);
+  const vals = s.rds.map(r => { const v = cur(r); return v == null ? '' : `<span>${fmtV(r, v)}${R[r].kind === 'pct' ? '<small> vocht</small>' : ''}</span>`; }).join('');
+  return `<div class="card pm dcard" data-area="${f.area}"><div class="head"><div class="lbl">${ic(f.icon)}<span class="t">${f.name}</span></div></div>
+    <div class="rvals${f.ok ? '' : ' dimv'}">${vals}</div>
+    <dl class="facts"><dt>Status</dt><dd>${liveHtml(f)}</dd><dt>Verbinding</dt><dd>${connHtml(f)}</dd>${f.batt != null ? `<dt>Batterij</dt><dd>${battHtml(f)}</dd>` : ''}
+      <dt>Signaal</dt><dd>${sigHtml(f)}</dd><dt>Via</dt><dd><span class="f"><span>${progLine(s.via)}</span></span></dd></dl>${battWarn(f)}</div>`;
+}
+function dashDetail(d) {
+  const old = d === 'phone' && S.sim.oldCopy;
+  return `<div class="card pm dcard"><div class="head"><div class="lbl">${ic('info')}<span class="t">Dashboard</span></div></div>
+    <dl class="facts"><dt>Versie</dt><dd><span class="f"><span>${DASH.ver}</span></span></dd>${old ? `<dt>Op Lars</dt><dd><span class="f"><span>${DASH.newer}</span></span></dd>` : ''}</dl>
+    ${old ? '<div class="pmbtns" style="justify-content:flex-start"><button class="btn pri" data-act="noop">Bijwerken</button></div>' : ''}${clockHtml(d)}</div>`;
+}
+const detailOf = (id, d) => id === 'dash' ? dashDetail(d) : isAppl(id) ? applDetail(id, d) : sensDetail(id, d);
+function settingsB(d) {
+  const P = d === 'panel', sel = S.st[d].item;
+  if (!P && sel) return `<div class="det">${detailOf(sel, d)}</div>`;
+  const list = `<div class="mlist">${P ? '' : hintHtml() + clockHtml(d)}${GROUPS.map(([k, ids]) => `<div class="card mgrp">${progHead(k)}${ids.map(id => mrow(id, d, sel)).join('')}</div>`).join('')}
+    <div class="card mgrp">${mrow('dash', d, sel)}</div></div>`;
+  return P ? `<div class="vBs">${list}<div class="det">${detailOf(sel || 'pump', d)}</div></div>` : list;
+}
+
+/* ---------------- C · Bedrading ---------------- */
+// The 40-pin header as it sits on the Pi. Panel: lying down, the board's edge on top, pin 1 left. Phone: upright, pin 1 top left.
+function boardHtml(d) {
+  const P = d === 'panel', use = {};
+  ['pump', 'boiler'].forEach(dev => { if (S.map[dev].health === 'nopin' && d === 'phone') return; Object.entries(shownMap(dev, d).pins).forEach(([k, p]) => { use[p] = { dev, k }; }); });
+  const act = P && !S.sim.offline ? S.st.panel.active : null, [adev, ak] = act ? act.split(':') : [];
+  const opts = act ? Object.fromEntries(pinOpts(adev, ak).map(o => [o.p, o])) : {};
+  const cells = HDR.map((x, i) => {
+    const n = i + 1, side = n % 2 ? 'o' : 'e';
+    const at = P ? `grid-column:${Math.ceil(n / 2)};grid-row:${n % 2 ? 2 : 1}` : `grid-row:${Math.ceil(n / 2)};grid-column:${n % 2 ? 1 : 2}`;
+    if (typeof x === 'string') return `<div class="hp pwr ${side}" style="${at}"><i></i><span>${x}</span></div>`;
+    const lab = P ? x : gp(x);
+    if (!PINS.includes(x)) return `<div class="hp na ${side}" style="${at}"><i></i><span>${lab}</span></div>`;
+    const u = use[x], o = opts[x], busy = S.sim.pinBusy && x === BUSY;
+    const cls = ['hp', 'ok', side, u && 'used', u && act === `${u.dev}:${u.k}` && 'cur', o && o.dis && 'dis', busy && !u && 'busy'].filter(Boolean).join(' ');
+    const tag = act && !(o && o.dis) ? 'button' : 'div';
+    return `<${tag} class="${cls}" style="${at}"${tag === 'button' ? ` data-pinb="${adev}:${ak}:${x}"` : ''} title="${gp(x)} · pin ${n}${u ? ` · ${posLabel(u.dev, u.k)}` : ''}"><i>${u ? LAB[u.k] : busy ? '×' : ''}</i><span>${lab}</span></${tag}>`;
+  }).join('');
+  const top = act ? `<div class="bcap"><b>Tik op de pin voor ${posLabel(adev, ak)}</b></div>`
+    : P ? '<div class="bcap">Tik hieronder op Aan, 50° of 70°, en dan op de pin waar hij op zit.</div>' : '';
+  const legend = `Zo zitten de pinnen op de Pi: ${P ? 'de rij langs de rand boven, pin 1 links; de getallen zijn GPIO-nummers' : 'pin 1 linksboven'}. Omcirkeld: te kiezen.`;
+  return `<div class="card board">${top}<div class="bgrid">${cells}</div><div class="bcap">${legend}</div></div>`;
+}
+function slotRow(dev, k, l, dis) {
+  const p = shownMap(dev, 'panel').pins[k], cc = chgCls(dev, 'panel', k), act = S.st.panel.active === `${dev}:${k}`;
+  const val = p != null ? `${gp(p)} <small>· pin ${PHYS[p]}</small>` : '<span class="phd">Kies op de pinnen hierboven</span>';
+  return `<button class="slot${act && !dis ? ' act' : ''}${cc}" data-slot="${dev}:${k}"${dis ? ' disabled' : ''}><span class="k">${l}</span><span class="v">${val}</span></button>`;
+}
+function statusTable() {
+  const rows = GROUPS.map(([k, ids]) => `<tr class="gh"><td colspan="5">${progHead(k)}</td></tr>` + ids.map(id => {
+    const f = factsOf(id);
+    return `<tr><td><div class="nmc"><span class="nm">${f.name}</span><span class="rd3">${f.reads}</span>${battWarn(f)}</div></td><td>${connHtml(f)}</td><td>${liveHtml(f)}</td><td>${battHtml(f)}</td><td>${sigHtml(f)}</td></tr>`;
+  }).join('')).join('');
+  return `<div class="card ctable"><table><thead><tr><th></th><th>Verbinding</th><th>Status</th><th>Batterij</th><th>Signaal</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function settingsC(d) {
+  const P = d === 'panel', tab = S.st[d].tab;
+  const tabs = `<span class="rsw big">${[['status', 'Status'], ['pinnen', 'Pinnen']].map(([k, l]) => `<button class="${tab === k ? 'sel' : ''}" data-ctab="${d}:${k}">${l}</button>`).join('')}</span>`;
+  let body;
+  if (tab === 'status') body = P ? statusTable() + versionHtml(d) : clockHtml(d) + statusGroups(d) + versionHtml(d);
+  else {
+    const card = dev => pmCard(dev, d, dis => POS[dev].map(([k, l]) => P ? slotRow(dev, k, l, dis) : roRow(dev, k, l, true)).join(''));
+    body = P ? `${boardHtml(d)}<div class="pmgrid">${card('pump')}${card('boiler')}</div>` : `${hintHtml()}${boardHtml(d)}${card('pump')}${card('boiler')}`;
+  }
+  return `<div class="st sC">${tabs}${body}</div>`;
+}
+const settings = d => ({ A: settingsA, B: settingsB, C: settingsC })[S.v](d);
+
+/* ---------------- screens ---------------- */
+function panel() {
+  const d = 'panel', tab = S.nav.panel.tab;
+  const body = tab === 'home' ? homePanel(d)
+    : tab === 'instellingen' ? `<div class="area" data-scroll="p-st-${S.v}-${S.st.panel.tab}">${settings(d)}</div>`
+    : `<div class="area" data-scroll="p-${tab}">${areaScreen(tab, d)}</div>`;
+  return `<div class="A-p">${railHtml(d, tab)}<main>${banner(d)}${body}</main>${S.confirm && tab === 'instellingen' ? confirmHtml() : ''}</div>`;
+}
+function phone() {
+  const d = 'phone', tab = S.nav.phone.tab, st = tab === 'instellingen';
+  const item = st && S.v === 'B' ? S.st.phone.item : null;
+  const title = item ? (item === 'dash' ? 'Dashboard' : factsOf(item).name) : st ? 'Instellingen' : tab === 'home' ? 'Lars' : AREA_LABEL[tab];
+  const lead = item ? `<button class="back" data-item="phone:" aria-label="Terug">${ic('back')}</button>` : tab === 'home' ? BEAR : '';
+  const body = st ? settings(d) : tab === 'home' ? homePhone(d) : areaScreen(tab, d);
+  return `<div class="ph"><header class="phhead">${lead}<span>${title}</span><span class="grow"></span>${cdot()}${S.entry === 'gear' ? gearBtn(d, tab) : ''}</header>
+    ${banner(d)}<div class="phscroll" data-scroll="q-${tab}-${S.v}-${item || S.st.phone.tab}">${body}</div>${tabbarHtml(d, tab)}</div>`;
+}
+
+/* ---------------- drawing the chart (SVG) ---------------- */
+let UID = 0;
+function windowed(id, range) {
+  const k = `w:${id}:${range}`; if (k in HC) return HC[k];
+  const a = hist(id), out = [];
+  if (range === '24') for (let i = N - 1 - 24 * PER_H; i < N; i++) out.push({ t: TT[i], v: a[i] });
+  else for (let e = N - 1; e - 5 >= 0; e -= 6) {          // 7 days: half-hour means
+    let s = 0, n = 0; for (let i = e - 5; i <= e; i++) if (a[i] != null) { s += a[i]; n++; }
+    out.unshift({ t: TT[e] - 2.5 * STEP, v: n ? s / n : null });
+  }
+  return HC[k] = out;
+}
+// Past Warnings, worked out from History with the same thresholds, hold and margin
+function bandsOf(id) {
+  const k = 'b:' + id; if (k in HC) return HC[k];
+  const a = hist(id), th = THS[id], out = [];
+  if (a && th) for (const [lvl, thr] of [['caution', th.c], ['alarm', th.a]]) {
+    const hold = Math.max(1, Math.round(th.hold / 5)); let run = 0, start = 0, on = false, t0 = 0;
+    for (let i = 0; i < N; i++) {
+      const v = a[i]; if (v == null) continue;
+      if (!on) { if (beyond(v, thr, th.op)) { if (!run) start = i; if (++run >= hold) { on = true; t0 = TT[start]; } } else run = 0; }
+      else if (cleared(v, thr, th)) { out.push({ lvl, t0, t1: TT[i] }); on = false; run = 0; }
+    }
+    if (on) out.push({ lvl, t0, t1: NOW });
+  }
+  return HC[k] = out;
+}
+function intervals(k) {
+  const tail = s => Math.min(s, NOW - STEP);
+  if (k === 'pump') return S.pump.reported === 'on' ? PUMP.concat({ t0: tail(S.pump.since), t1: Infinity }) : PUMP;
+  return S.boiler.reported && S.boiler.reported !== 'off' ? BOILER.concat({ t0: tail(S.boiler.since), t1: Infinity, s: S.boiler.reported }) : BOILER;
+}
+function domainOf(g, range) {
+  const kind = R[g[0]].kind;
+  if (kind === 'level' || kind === 'pct') return [0, 100];
+  let lo = Infinity, hi = -Infinity;
+  g.forEach(id => { const m = minMax(hist(id), range); if (m) { lo = Math.min(lo, m[0]); hi = Math.max(hi, m[1]); } const th = THS[id]; if (th) { lo = Math.min(lo, th.c, th.a); hi = Math.max(hi, th.c, th.a); } });
+  if (lo === Infinity) return [0, 1];
+  if (kind === 'watt') { const t = ticks(0, Math.max(hi * 1.08, 100)); return [0, t[t.length - 1] < hi * 1.08 ? t[t.length - 1] + (t[1] - t[0]) : t[t.length - 1]]; }
+  const minSpan = kind === 'hpa' ? 12 : kind === 'volt' ? 1 : 4;
+  if (hi - lo < minSpan) { const m = (hi + lo) / 2; lo = m - minSpan / 2; hi = m + minSpan / 2; }
+  const pad = (hi - lo) * .08; return [lo - pad, hi + pad];
+}
+function ticks(lo, hi, n = 4) {
+  const raw = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+function fmtTick(kind, v, step) {
+  const s = step < 1 ? dec(v, step < .1 ? 2 : 1) : dec(v, 0);
+  return kind === 'temp' ? s + '°' : kind === 'level' || kind === 'pct' ? s + '%' : s;
+}
+function drawChart(el) {
+  const d = el.dataset.plot, key = el.dataset.key, W = el.offsetWidth, Hh = el.offsetHeight;
+  if (!W || !Hh) return;
+  const c = CH[key], ids = seriesIds(d, key), range = S.range[d], P = d === 'panel';
+  const two = ids.length > 1 && stacked(key), strips = c.strips || [];
+  const L = P ? 44 : 42, Rr = 6, Tp = 8, B = 20, SH = P ? 15 : 13, SG = 5, uid = ++UID;
+  const t1 = NOW, t0 = NOW - (range === '24' ? 24 : 168) * HOUR, pw = W - L - Rr;
+  const X = t => L + (Math.max(t0, Math.min(t1, t)) - t0) / (t1 - t0) * pw;
+  const yBot = Hh - B - strips.length * (SH + SG) - (strips.length ? 6 : 0);
+  const groups = two ? [[ids[0]], [ids[1]]] : [ids];
+  const gh = (yBot - Tp - (groups.length - 1) * 16) / groups.length;
+  const panels = groups.map((g, gi) => {
+    const y0 = Tp + gi * (gh + 16), y1 = y0 + gh, dom = domainOf(g, range);
+    return { g, y0, y1, dom, Y: v => y1 - (v - dom[0]) / (dom[1] - dom[0]) * (y1 - y0) };
+  });
+  let s = `<defs><pattern id="h${uid}" class="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7"/></pattern></defs>`;
+  const rect = (x0, x1, y0, y1, cls, extra = '') => `<rect class="${cls}" x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${Math.max(1.5, x1 - x0).toFixed(1)}" height="${(y1 - y0).toFixed(1)}" ${extra}/>`;
+  // x grid (behind everything)
+  const xt = [];
+  if (range === '24') { for (let t = Math.ceil(t0 / HOUR) * HOUR; t <= t1; t += HOUR) if (new Date(t).getHours() % 6 === 0) xt.push({ t, lab: hhmm(t) }); }
+  else for (let t = midnight(t0) + DAY; t <= t1; t = midnight(t + DAY + 2 * HOUR)) xt.push({ t, day: true });
+  xt.forEach(x => panels.forEach(p => s += `<line class="gx ${x.day ? 'day' : ''}" x1="${X(x.t)}" x2="${X(x.t)}" y1="${p.y0}" y2="${p.y1}"/>`));
+  panels.forEach(p => {
+    // past Warnings shaded behind the line
+    p.g.forEach(id => ['caution', 'alarm'].forEach(lvl => bandsOf(id).filter(b => b.lvl === lvl && b.t1 > t0).forEach(b => s += rect(X(b.t0), X(b.t1), p.y0, p.y1, lvl === 'alarm' ? 'ba' : 'bc'))));
+    if (c.shore) {     // decided: not connected is hatched, and no past Let op is shaded on the Walstroom chart
+      const sh = SHORE.filter(iv => iv.t1 > t0 - DAY);
+      let from = t0; sh.forEach(iv => { if (iv.t0 > from) { s += rect(X(from), X(iv.t0), p.y0, p.y1, '', `fill="url(#h${uid})"`); if (X(iv.t0) - X(from) > 120) s += `<text class="hl" x="${(X(from) + X(iv.t0)) / 2}" y="${p.y0 + 16}" text-anchor="middle">niet aangesloten</text>`; } from = Math.max(from, iv.t1); });
+      if (from < t1) s += rect(X(from), X(t1), p.y0, p.y1, '', `fill="url(#h${uid})"`);
+    }
+    const kind = R[p.g[0]].kind, tk = ticks(p.dom[0], p.dom[1], p.y1 - p.y0 < 120 ? 2 : 4), step = tk[1] - tk[0];
+    tk.forEach(v => { const y = p.Y(v); if (y < p.y0 - 1 || y > p.y1 + 1) return; s += `<line class="gy" x1="${L}" x2="${L + pw}" y1="${y}" y2="${y}"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${fmtTick(kind, v, step)}</text>`; });
+    // thresholds: faint dashed lines with their value at the right end
+    p.g.forEach(id => { const th = THS[id]; if (!th) return; [['c', th.c], ['a', th.a]].forEach(([l, v]) => { const y = p.Y(v); if (y < p.y0 || y > p.y1) return;
+      s += `<line class="th${l}" x1="${L}" x2="${L + pw}" y1="${y}" y2="${y}"/><text class="thl${l}" x="${L + pw - 2}" y="${y - 4}" text-anchor="end">${p.g.length > 1 ? R[id].label + ' ' : ''}${fmtV(id, v).replace(',0', '')}</text>`; }); });
+    if (two) s += `<text class="plbl" x="${L + 6}" y="${p.y0 + 15}">${R[p.g[0]].label}</text>`;
+    p.g.forEach(id => {
+      const j = ids.indexOf(id), pts = windowed(id, range);
+      let dstr = '', pen = false, fill = '', segStart = null, lastX = 0;
+      pts.forEach(q => {
+        if (q.v == null) { if (pen && c.fill) fill += `L${lastX} ${p.y1}L${segStart} ${p.y1}Z`; pen = false; return; }
+        const x = X(q.t).toFixed(1), y = p.Y(q.v).toFixed(1);
+        if (!pen) { segStart = x; if (c.fill) fill += `M${x} ${p.y1}L${x} ${y}`; } else if (c.fill) fill += `L${x} ${y}`;
+        dstr += (pen ? 'L' : 'M') + x + ' ' + y; pen = true; lastX = x;
+      });
+      if (pen && c.fill) fill += `L${lastX} ${p.y1}L${segStart} ${p.y1}Z`;
+      if (fill) s += `<path class="fill" d="${fill}"/>`;
+      s += `<path class="ln ${j && !two ? 'dash' : ''}" d="${dstr}"/>`;
+    });
+  });
+  // pump and boiler strips under the water charts
+  strips.forEach((k, si) => {
+    const y = yBot + 6 + SG + si * (SH + SG);
+    s += `<text class="stl" x="${L - 6}" y="${y + SH - 3}" text-anchor="end">${k === 'pump' ? 'Pomp' : 'Boiler'}</text><rect class="sbg" x="${L}" y="${y}" width="${pw}" height="${SH}" rx="${SH / 2}"/>`;
+    intervals(k).forEach(iv => {
+      if (iv.t1 <= t0 || iv.t0 >= t1) return;
+      const xa = X(iv.t0), xb = Math.max(X(iv.t1), xa + 2);
+      s += rect(xa, xb, y, y + SH, k === 'pump' ? 's-pump' : 's-' + iv.s, `rx="${Math.min(4, (xb - xa) / 2)}"`);
+      if (k === 'boiler' && xb - xa > 30) s += `<text class="stx ${iv.s === '50' ? 'd' : ''}" x="${(xa + xb) / 2}" y="${y + SH - 3}" text-anchor="middle">${iv.s}°</text>`;
+    });
+  });
+  // x labels: clock hours over 24 h, days over 7 days, "nu" at the right end
+  const yl = Hh - 5;
+  if (range === '24') xt.forEach(x => { const xx = X(x.t); if (xx > L + 16 && xx < L + pw - 34) s += `<text x="${xx}" y="${yl}" text-anchor="middle">${x.lab}</text>`; });
+  else for (let m = midnight(t0); m < t1; m = midnight(m + DAY + 2 * HOUR)) {
+    const a = Math.max(m, t0), b = Math.min(midnight(m + DAY + 2 * HOUR), t1);
+    if (X(b) - X(a) > 34 && X(b) < L + pw - 18) s += `<text x="${(X(a) + X(b)) / 2}" y="${yl}" text-anchor="middle">${wday(m)} ${new Date(m).getDate()}</text>`;
+  }
+  s += `<text x="${L + pw}" y="${yl}" text-anchor="end">nu</text><g class="cur"></g>`;
+  const old = el.querySelector('svg'); if (old) old.remove();
+  el.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 ${W} ${Hh}">${s}</svg>`);
+  el._c = { key, ids, range, t0, t1, X, L, pw, panels, strips, top: Tp, bottom: yBot + (strips.length ? 6 : 0) + strips.length * (SH + SG), W };
+}
+// Touch or drag to read a value and its time
+function showCursor(el, clientX) {
+  const c = el._c; if (!c) return;
+  const rb = el.getBoundingClientRect(), k = rb.width / el.offsetWidth;
+  const t = c.t0 + (Math.max(c.L, Math.min(c.L + c.pw, (clientX - rb.left) / k)) - c.L) / c.pw * (c.t1 - c.t0);
+  const pts0 = windowed(c.ids[0], c.range);
+  let bi = 0; for (let i = 1; i < pts0.length; i++) if (Math.abs(pts0[i].t - t) < Math.abs(pts0[bi].t - t)) bi = i;
+  const tt = pts0[bi].t, x = c.X(tt), parts = []; let dots = '';
+  c.ids.forEach(id => {
+    const q = windowed(id, c.range)[bi], p = c.panels.find(pp => pp.g.includes(id)), name = c.ids.length > 1 ? R[id].label + ' ' : '';
+    if (q.v == null) parts.push(name + 'geen gegevens');
+    else { parts.push(name + fmtV(id, q.v)); dots += `<circle class="cdotp" cx="${x}" cy="${p.Y(q.v)}" r="5"/>`; }
+  });
+  c.strips.forEach(k2 => { const iv = intervals(k2).find(iv => tt >= iv.t0 && tt < iv.t1); parts.push(k2 === 'pump' ? (iv ? 'pomp aan' : 'pomp uit') : (iv ? `boiler ${iv.s}°` : 'boiler uit')); });
+  if (CH[c.key].shore) parts.push(inIv(tt, SHORE) ? 'aangesloten' : 'niet aangesloten');
+  el.querySelector('.cur').innerHTML = `<line class="cline" x1="${x}" x2="${x}" y1="${c.top}" y2="${c.bottom}"/>${dots}`;
+  const tip = el.querySelector('.tip');
+  tip.innerHTML = `<b>${c.range === '24' ? hhmm(tt) : wday(tt) + ' ' + hhmm(tt)}</b> · ${parts.join(' · ')}`;
+  tip.hidden = false;
+  tip.style.left = Math.max(0, Math.min(c.W - tip.offsetWidth, x - tip.offsetWidth / 2)) + 'px';
+}
+function hideCursor(el) { const g = el.querySelector('.cur'); if (g) g.innerHTML = ''; const tip = el.querySelector('.tip'); if (tip) tip.hidden = true; }
+const drawAll = () => $$('.plot').forEach(drawChart);
+
+/* ---------------- behaviour ---------------- */
+function command(dev, v) {
+  if (S.sim.offline) return;
+  const c = S[dev];
+  c.target = v; c.status = 'pending'; c.seq++;
+  const seq = c.seq, willFail = S.sim.failNext || S.sim.pinsDown;   // with the pin service stopped, nothing answers
+  if (S.sim.failNext) S.sim.failNext = false;
+  render();
+  setTimeout(() => {
+    if (c.seq !== seq) return;           // newest tap wins
+    if (willFail) { c.status = 'failed'; c.target = null; }
+    else { if (c.reported !== v) c.since = Date.now(); c.reported = v; c.status = 'confirmed'; c.target = null; if (dev === 'boiler') S.sim.unknown = false; }
+    render();
+  }, willFail ? 3000 : 900);
+}
+function reconnect() { S.sim.offline = false; S.restoredUntil = Date.now() + 2500; setTimeout(render, 2600); render(); }
+function goTo(d, tab, pickKey) {
+  S.nav[d].tab = tab;
+  if (tab === 'home' && d === 'panel') { S.sel.panel = {}; S.range.panel = '24'; S.hum.panel = false; }   // the Panel resets the chart on its way back to the Overview
+  if (pickKey && CH[pickKey]) S.sel[d][CH[pickKey].area] = pickKey;
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-act]');
+  if (a) {
+    if (a.disabled) return;
+    const [k, v, w] = a.dataset.act.split(':');
+    if (k === 'retry') return reconnect();
+    if (k === 'hide') { S.hidden[v] = true; return render(); }
+    if (k === 'range') { S.range[v] = w; return render(); }
+    if (k === 'hum') { S.hum[v] = w === '1'; return render(); }
+    if (k === 'noop') return;
+    if (k === 'save') return trySave(v);
+    if (k === 'revert') { S.map[v].draft = null; S.st.panel.active = null; return render(); }
+    if (k === 'kind') { edit(v, dr => { dr.kind = w; }); return render(); }
+    if (k === 'cfm') { if (v === 'yes') return doSave(S.confirm); S.confirm = null; return render(); }
+    return command(k, v);
+  }
+  // Settings: a Pin button (B's grid, C's header), a Position to pick for (B, C), a row in B's list, C's tabs
+  const pb = e.target.closest('[data-pinb]');
+  if (pb) {
+    const [dev, k, p] = pb.dataset.pinb.split(':');
+    setPin(dev, k, +p);
+    if (S.v === 'B') S.st.panel.open = nextEmpty(dev);
+    if (S.v === 'C') S.st.panel.active = nextEmpty(dev);
+    return render();
+  }
+  const ob = e.target.closest('[data-open]');
+  if (ob) { S.st.panel.open = S.st.panel.open === ob.dataset.open ? null : ob.dataset.open; return render(); }
+  const sb = e.target.closest('[data-slot]');
+  if (sb) { S.st.panel.active = S.st.panel.active === sb.dataset.slot ? null : sb.dataset.slot; return render(); }
+  const it = e.target.closest('[data-item]');
+  if (it) {
+    const [d, id] = it.dataset.item.split(':');
+    S.st[d].item = id || null;
+    if (d === 'panel') S.st.panel.open = isAppl(id) ? `${id}:${POS[id][0][0]}` : null;
+    return render();
+  }
+  const ct = e.target.closest('[data-ctab]');
+  if (ct) { const [d, t] = ct.dataset.ctab.split(':'); S.st[d].tab = t; return render(); }
+  const sl = e.target.closest('[data-sel]');
+  if (sl) {
+    const [d, key] = sl.dataset.sel.split('.');
+    S.sel[d][CH[key].area] = key;
+    if (d === 'phone') S.reveal = '.chartcard';
+    return render();
+  }
+  const n = e.target.closest('[data-nav]');
+  if (!n) return;
+  const [d, key, val] = n.dataset.nav.split('.');
+  if (!S.nav[d] || key !== 'tab') return;
+  goTo(d, val, n.dataset.pick);
+  render();
+});
+// A's native Pin picker
+document.addEventListener('change', e => {
+  const s = e.target.closest && e.target.closest('[data-pin]');
+  if (!s) return;
+  const [dev, k] = s.dataset.pin.split(':');
+  setPin(dev, k, +s.value);
+  render();
+});
+let curEl = null, hideT = 0;
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.plot'); if (!el) return;
+  curEl = el; clearTimeout(hideT);
+  try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  showCursor(el, e.clientX);
+});
+document.addEventListener('pointermove', e => {
+  const el = e.target.closest('.plot');
+  if (el && (e.pointerType === 'mouse' || e.buttons)) { curEl = el; clearTimeout(hideT); showCursor(el, e.clientX); }
+  else if (!el && curEl && e.pointerType === 'mouse') { hideCursor(curEl); curEl = null; }
+});
+document.addEventListener('pointerup', e => { if (curEl && e.pointerType !== 'mouse') { const el = curEl; hideT = setTimeout(() => hideCursor(el), 2500); } });
+addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') cycle(-1);
+  if (e.key === 'ArrowRight') cycle(1);
+});
+
+/* ---------------- prototype chrome ---------------- */
+function cycle(dir) { const ks = Object.keys(VARS); S.v = ks[(ks.indexOf(S.v) + dir + ks.length) % ks.length]; syncURL(); render(); }
+function syncURL() {
+  const p = new URLSearchParams(location.search);
+  Object.entries({ variant: S.v, theme: S.theme, device: S.device, entry: S.entry, hint: S.hint, note: S.note }).forEach(([k, v]) => p.set(k, v));
+  try { history.replaceState(null, '', '?' + p); } catch (_) {}
+}
+function resolvedDevice() {
+  const W = innerWidth, Hh = innerHeight;
+  const realPhone = W <= 600, realPanel = !realPhone && W <= 1100 && Hh <= 720;
+  let dev = S.device !== 'auto' ? S.device : realPhone ? 'phone' : realPanel ? 'panel' : 'both';
+  const bleed = (dev === 'phone' && realPhone) || (dev === 'panel' && realPanel);
+  if (!bleed && S.dist !== 'off') dev = 'panel';
+  return { dev, bleed };
+}
+// Rough: a 7-inch 1024×600 Panel is about 154 mm wide; 1024 CSS px is about 271 mm at nominal 96 dpi; you sit about 0.6 m from this screen.
+const distScale = m => (154 / 271) * (0.6 / m);
+function layout() {
+  const { dev, bleed } = resolvedDevice();
+  document.body.classList.add('ready');
+  document.body.classList.toggle('bleed', bleed);
+  document.body.classList.toggle('on-panel', bleed && dev === 'panel');
+  $('#panelWrap').hidden = dev === 'phone';
+  $('#phoneWrap').hidden = dev === 'panel';
+  const pf = $('#panelFrame'), qf = $('#phoneFrame'), ph = $('#panelHolder'), qh = $('#phoneHolder');
+  if (bleed) {
+    if (dev === 'phone') { Object.assign(qf.style, { width: innerWidth + 'px', height: innerHeight + 'px', transform: 'none' }); Object.assign(qh.style, { width: innerWidth + 'px', height: innerHeight + 'px' }); }
+    else { pf.style.transform = 'none'; Object.assign(ph.style, { width: '1024px', height: '600px' }); }
+    drawAll(); return;
+  }
+  Object.assign(qf.style, { width: '390px', height: '844px' });
+  const availH = innerHeight - $('#info').offsetHeight - 50 - $('#bar').offsetHeight - 24, availW = innerWidth - 40;
+  const PW = 1048, PH = 624, QW = 408, QH = 862, GAP = 40;
+  let s = dev === 'both' ? Math.min(1, (availW - GAP) / (PW + QW), availH / Math.max(PH, QH)) : dev === 'panel' ? Math.min(1, availW / PW, availH / PH) : Math.min(1, availW / QW, availH / QH);
+  s = Math.max(s, .3);
+  const ps = S.dist !== 'off' ? distScale(+S.dist / 100) : s;
+  pf.style.transform = `scale(${ps})`; qf.style.transform = `scale(${s})`;
+  Object.assign(ph.style, { width: 1024 * ps + 'px', height: 600 * ps + 'px' });
+  Object.assign(qh.style, { width: 390 * s + 'px', height: 844 * s + 'px' });
+  $('#panelNote').textContent = S.dist !== 'off' ? `· roughly how a 7-inch Panel looks from ${S.dist === '60' ? '60 cm' : S.dist === '150' ? '1,5 m' : '3 m'}, if you sit ~60 cm from this screen` : s < .999 ? `· shown at ${Math.round(s * 100)}%` : '';
+  $('#phoneNote').textContent = s < .999 ? `· shown at ${Math.round(s * 100)}%` : '';
+}
+// Does the Panel's Area screen fit without scrolling?
+function checkFit() {
+  const f = $('#panelFit'), el = $('#panelFrame .area');
+  if (!el) { f.textContent = ''; return; }
+  const over = Math.max(el.scrollHeight - el.clientHeight, ...$$('#panelFrame .mlist, #panelFrame .det').map(b => b.scrollHeight - b.clientHeight));
+  f.textContent = over > 1 ? `✕ this screen doesn't fit: it scrolls ${over} px` : '✓ this screen fits without scrolling';
+  f.className = 'fit ' + (over > 1 ? 'bad' : 'ok');
+}
+function reveal() {
+  if (!S.reveal) return;
+  const box = $('#phoneFrame .phscroll'), el = box && box.querySelector(S.reveal); S.reveal = null;
+  if (!el) return;
+  const top = el.offsetTop - 8, bottom = el.offsetTop + el.offsetHeight + 8;
+  let to = box.scrollTop;
+  if (bottom > to + box.clientHeight) to = bottom - box.clientHeight;
+  if (top < to) to = top;
+  if (to !== box.scrollTop) box.scrollTo({ top: to, behavior: 'smooth' });
+}
+function updateBar() {
+  const { dev } = resolvedDevice();
+  $('#vlabel').textContent = S.collapsed ? S.v : `${S.v} · ${VARS[S.v].name}`;
+  $('#hyp').textContent = VARS[S.v].hyp;
+  $$('[data-theme]').forEach(b => b.classList.toggle('sel', b.dataset.theme === S.theme));
+  $$('[data-dev]').forEach(b => b.classList.toggle('sel', b.dataset.dev === dev));
+  $$('[data-entry]').forEach(b => b.classList.toggle('sel', b.dataset.entry === S.entry));
+  $$('[data-hint]').forEach(b => b.classList.toggle('sel', +b.dataset.hint === S.hint));
+  $$('[data-note]').forEach(b => b.classList.toggle('sel', +b.dataset.note === S.note));
+  $$('[data-goto]').forEach(b => b.classList.toggle('sel', S.nav.panel.tab === b.dataset.goto && S.nav.phone.tab === b.dataset.goto));
+  $$('[data-sim]').forEach(i => i.checked = S.sim[i.dataset.sim]);
+  const cs = c => `${c.status === 'pending' ? '→' + LAB[c.target] : (LAB[c.reported] || 'Onbekend')} (${c.status})`;
+  const ms = dev => {
+    const m = S.map[dev], f = mp => `${POS[dev].map(([k, l]) => `${l}=${mp.pins[k] != null ? gp(mp.pins[k]) : '–'}`).join(',')} ${KIND[mp.kind]}`;
+    return `${f(m.rep)} [${m.st}${m.health !== 'ok' ? ' ' + m.health : ''}]${m.draft ? ' draft ' + f(m.draft) : ''}${m.saved ? ' saving ' + f(m.saved) : ''}`;
+  };
+  const where = d => { const t = S.nav[d].tab; return t === 'home' ? 'Overzicht' : t === 'instellingen' ? `Instellingen${S.v === 'B' ? ' item=' + (S.st[d].item || (d === 'panel' ? 'pump' : 'list')) : S.v === 'C' ? ' tab=' + S.st[d].tab : ''}` : `${t}: ${selOf(d, t) || '–'}`; };
+  $('#bstate').textContent = `variant=${S.v} ${VARS[S.v].name} entry=${S.entry} theme=${themeOf()} device=${dev} | panel ${where('panel')} | phone ${where('phone')} | pump ${cs(S.pump)} · map ${ms('pump')} | boiler ${cs(S.boiler)} · map ${ms('boiler')} | connection ${S.sim.offline ? 'LOST' : 'ok'}`;
+  $('#bar').classList.toggle('collapsed', S.collapsed);
+  $('#tog').textContent = S.collapsed ? '+' : '–';
+}
+function render() {
+  HC = {};
+  const scroll = {};
+  $$('[data-scroll]').forEach(el => scroll[el.dataset.scroll] = el.scrollTop);
+  const th = themeOf();
+  [['#panelFrame', panel], ['#phoneFrame', phone]].forEach(([sel, fn]) => {
+    const f = $(sel); f.dataset.theme = th; f.innerHTML = fn(); f.classList.toggle('offline', S.sim.offline);
+  });
+  $$('[data-scroll]').forEach(el => { if (scroll[el.dataset.scroll]) el.scrollTop = scroll[el.dataset.scroll]; });
+  drawAll(); checkFit(); updateBar(); reveal();
+}
+
+$('#prev').onclick = () => cycle(-1);
+$('#next').onclick = () => cycle(1);
+$('#tog').onclick = () => { S.collapsed = !S.collapsed; updateBar(); layout(); };
+$$('[data-theme]').forEach(b => b.onclick = () => { S.theme = b.dataset.theme; syncURL(); render(); });
+$$('[data-dev]').forEach(b => b.onclick = () => { S.device = b.dataset.dev; S.dist = 'off'; syncURL(); layout(); updateBar(); });
+$$('[data-entry]').forEach(b => b.onclick = () => { S.entry = b.dataset.entry; syncURL(); render(); });
+$$('[data-hint]').forEach(b => b.onclick = () => { S.hint = +b.dataset.hint; syncURL(); render(); });
+$$('[data-note]').forEach(b => b.onclick = () => { S.note = +b.dataset.note; syncURL(); render(); });
+$$('[data-goto]').forEach(b => b.onclick = () => { ['panel', 'phone'].forEach(d => goTo(d, b.dataset.goto)); render(); });
+// A new Pi: nothing mapped yet, both Appliances "Geen pin gekozen"
+function setFresh(on) {
+  S.sim.fresh = on;
+  ['pump', 'boiler'].forEach(dev => { S.map[dev] = mkMap(dev, on); });
+  if (on) { S.sim.pumpLong = false; ['pump', 'boiler'].forEach(dev => Object.assign(S[dev], { reported: 'off', status: 'confirmed', target: null })); }
+  else Object.assign(S.boiler, { reported: '50', status: 'confirmed', target: null, since: Date.now() - 130 * MIN });
+  S.st.panel.active = null;
+}
+$$('[data-sim]').forEach(i => i.onchange = () => {
+  const k = i.dataset.sim;
+  if (k === 'offline' && !i.checked) return reconnect();
+  if (k === 'fresh') { setFresh(i.checked); return render(); }
+  S.sim[k] = i.checked;
+  if (k === 'pumpLong') Object.assign(S.pump, i.checked ? { reported: 'on', status: 'confirmed', target: null, since: Date.now() - 32 * MIN } : { reported: 'off', status: 'confirmed', target: null });
+  render();
+});
+addEventListener('resize', () => { layout(); updateBar(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.theme === 'system') render(); });
+setInterval(() => { if (!$$('.tip').some(t => !t.hidden) && !(document.activeElement && document.activeElement.tagName === 'SELECT')) render(); }, 30000);
+
+// Deep links into a state, e.g. ?variant=C&ctab=pinnen&sim=pinsdown,sensorbatt&entry=gear
+(params.get('sim') || '').split(',').forEach(k => {
+  const M = { offline: 'offline', stale: 'stale', sensorbatt: 'sensorBatt', pinsdown: 'pinsDown', z2mdown: 'z2mDown', pinbusy: 'pinBusy',
+              savefail: 'saveFail', savepinfail: 'savePinFail', clock: 'clock', oldcopy: 'oldCopy' };
+  if (M[k]) S.sim[M[k]] = true;
+  if (k === 'pumpon') { S.sim.pumpLong = true; Object.assign(S.pump, { reported: 'on', since: Date.now() - 32 * MIN }); }
+  if (k === 'fresh') setFresh(true);
+});
+const deepItem = params.get('item'), deepTab = params.get('ctab');
+if (deepItem === 'dash' || isAppl(deepItem) || SENS.some(s => s.id === deepItem)) {
+  S.st.panel.item = S.st.phone.item = deepItem;
+  S.st.panel.open = isAppl(deepItem) ? `${deepItem}:${POS[deepItem][0][0]}` : null;
+}
+if (deepTab === 'status' || deepTab === 'pinnen') S.st.panel.tab = S.st.phone.tab = deepTab;
+const deepNav = params.get('nav'), deepSel = params.get('sel');
+if (deepNav === 'home' || deepNav === 'instellingen' || AREA_LABEL[deepNav]) ['panel', 'phone'].forEach(d => S.nav[d].tab = deepNav);
+if (CH[deepSel]) ['panel', 'phone'].forEach(d => { S.sel[d][CH[deepSel].area] = deepSel; if (!deepNav) S.nav[d].tab = CH[deepSel].area; });
+if (params.get('hum') === '1') S.hum = { panel: true, phone: true };
+if (resolvedDevice().bleed) S.collapsed = true;
+layout();      // measures the window while the stage is still hidden
+render();
+layout();      // again, now that the prototype bar is filled in
+document.fonts && document.fonts.ready.then(() => render());
+</script>
+</body>
+</html>
