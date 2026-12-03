@@ -27,7 +27,7 @@ A group of related Readings and Appliances with its own screen on the Dashboard.
 _Avoid_: Category, section, tab, page
 
 **Settings**:
-The Dashboard screen for choosing which Pin each Appliance is wired to and for checking that every Appliance and Sensor in Lars responds. Labelled "Instellingen" on screen.
+The Dashboard screen for choosing the Pin mapping and for checking that every Appliance and Sensor in Lars responds. Labelled "Instellingen" on screen.
 _Avoid_: Settings page, configuration, config, preferences
 
 **Night screen**:
@@ -44,11 +44,19 @@ _Avoid_: Raspberry, server, controller
 A GPIO pin on the Pi that an Appliance or Sensor is wired to, named the way the Pi names it, such as GPIO17.
 _Avoid_: Port, poort, aansluiting
 
+**Pin mapping**:
+Which Pin each Appliance's Positions are wired to, and whether each Appliance's relays switch on at 3.3 V or at 0 V, as chosen in Settings.
+_Avoid_: Pin assignment, pin configuration, wiring, koppeling
+
 ### State
 
 **Appliance**:
 A device in Lars that the Dashboard switches, such as the boiler or the water pump.
 _Avoid_: Actuator, device, apparaat
+
+**Position**:
+One of the fixed choices an Appliance can be put in, such as Uit, 50° or 70° for the boiler, or Uit and Aan for the water pump.
+_Avoid_: Setting, mode, state, stand
 
 **Sensor**:
 A device in Lars that measures one or more Readings, such as the freezer's temperature sensor or the Fresh water level sensor.
