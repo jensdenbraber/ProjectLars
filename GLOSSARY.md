@@ -30,6 +30,10 @@ _Avoid_: Category, section, tab, page
 The Dashboard screen for choosing which Pin each Appliance is wired to and for checking that every Appliance and Sensor in Lars responds. Labelled "Instellingen" on screen.
 _Avoid_: Settings page, configuration, config, preferences
 
+**Night screen**:
+The Panel's screen at night: a dim clock and the polar bear on near-black, with no controls. A tap brings back the Overview.
+_Avoid_: Night light, night mode, screensaver, sleep screen
+
 ### Hardware
 
 **Pi**:
