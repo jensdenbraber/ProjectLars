@@ -350,7 +350,7 @@ const JOINT = { leisure: 'Huishoud­accu', solar: 'Zonne­panelen' };    // C: s
 /* ---------------- state ---------------- */
 const params = new URLSearchParams(location.search);
 const pick = (k, ok, dflt) => ok.includes(params.get(k)) ? params.get(k) : dflt;
-const realPhone = () => innerWidth <= 600;
+const realPhone = () => Math.min(innerWidth, screen.width) <= 600;   // screen.width: innerWidth grows when Chrome zooms out to fit overflow
 const S = {
   v: pick('variant', Object.keys(VARS), 'B'),
   view: pick('view', ['sheet', 'phone'], realPhone() ? 'phone' : 'sheet'),
@@ -522,8 +522,9 @@ function layout() {
   }
   const f = $('#phoneFrame'), h = $('#phoneHolder');
   if (bleed) {
-    Object.assign(f.style, { width: innerWidth + 'px', height: innerHeight + 'px', transform: 'none' });
-    Object.assign(h.style, { width: innerWidth + 'px', height: innerHeight + 'px' });
+    const de = document.documentElement, W = de.clientWidth, H = de.clientHeight;   // the page's own box, not the zoomed-out window
+    Object.assign(f.style, { width: W + 'px', height: H + 'px', transform: 'none' });
+    Object.assign(h.style, { width: W + 'px', height: H + 'px' });
   } else {
     const W = S.w, H = HEIGHT[W];
     const availH = innerHeight - $('#info').offsetHeight - $('#bar').offsetHeight - 90;
