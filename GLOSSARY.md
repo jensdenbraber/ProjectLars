@@ -75,8 +75,12 @@ What the Dashboard sends Lars to put an Appliance in a position, such as the boi
 _Avoid_: Action, instruction, opdracht
 
 **Stale**:
-Said of a Reading, or of Lars's report of an Appliance's state, that is older than its maximum age: about three times the interval its sensor or Appliance normally reports at.
+Said of a Reading, or of Lars's report of an Appliance's state, that is older than its maximum age by Lars's clock: about three times the interval its sensor or Appliance normally reports at.
 _Avoid_: Old, expired, outdated, verouderd
+
+**Lars's clock**:
+The clock Lars stamps its Readings, History and Appliance reports with, kept by the Pi. It can be wrong after the Pi starts without internet, until it is next set ("gelijkgezet") from the internet. Labelled "Klok van Lars" on screen.
+_Avoid_: Pi time, system time, server time
 
 ### Warnings
 
