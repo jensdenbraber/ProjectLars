@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--
+  PROTOTYPE: throwaway. Lives on branch prototype/home-screen-icon only; never merge.
+  For wayfinder ticket "Home Screen name and icon" (map "Dashboard UX redesign spec"):
+  five icon variants of the polar bear, switchable via ?variant=A..E, each shown everywhere a Phone shows it
+  (iPhone and Android Home Screens, Android's Chrome tab and tab switcher, the iPhone opened full-screen), at real CSS size.
+
+  It is also a real Home Screen app: the <head> below carries the variant's PNG icons, manifest, theme-color and
+  status-bar meta. Serve public/ from a laptop on the same Wi-Fi (`python -m http.server -d public 8000`), open
+  http://<laptop-ip>:8000/prototypes/home-screen-icon.html on a Phone, tap "Open as the app", then add it to the Home Screen.
+
+  Params: variant=A|B|C|D|E  bar=page|blue|none (theme-color)  status=default|black-translucent|black (iPhone)
+          name=<label under the icon>  title=lars|screen  theme=system|light|dark (app view)  app=1 (app view)
+          render=<variant>&px=<n> (icon only, used to export the PNGs)
+-->
+<script>
+  // Head tags depend on the URL, and Safari and Chrome read them from the parsed document when a page is added to the
+  // Home Screen, so they're written during parsing rather than added later.
+  (function () {
+    const q = new URLSearchParams(location.search);
+    const v = (q.get('variant') || 'A').toUpperCase();
+    const bar = q.get('bar') || 'page';
+    const status = q.get('status') || 'default';
+    const name = q.get('name') || 'Lars';
+    const title = (q.get('title') || 'lars') === 'screen' && q.get('app') ? 'Overzicht · ' + name : (q.get('app') ? name : 'Home Screen icon · prototype');
+    const dir = 'home-screen-icon/';
+    const t = [];
+    t.push(`<title>${title}</title>`);
+    t.push(`<meta name="apple-mobile-web-app-title" content="${name}">`);
+    t.push(`<meta name="apple-mobile-web-app-status-bar-style" content="${status}">`);
+    t.push(`<link rel="apple-touch-icon" href="${dir}icon-${v}-180.png">`);
+    t.push(`<link rel="icon" type="image/png" sizes="32x32" href="${dir}icon-${v}-32.png">`);
+    t.push(`<link rel="icon" type="image/png" sizes="16x16" href="${dir}icon-${v}-16.png">`);
+    t.push(`<link rel="manifest" href="${dir}manifest-${v}.json">`);
+    if (bar === 'page') {
+      t.push('<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e6eef5">');
+      t.push('<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1722">');
+    } else if (bar === 'blue') {
+      t.push('<meta name="theme-color" content="#1f6ae0">');
+    }
+    document.write(t.join('\n'));
+  })();
+</script>
+<link href="fonts/nunito.css" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #b9bfc5; color: #1d2329; }
+  button { font: inherit; color: inherit; }
+
+  /* ---------- prototype chrome (not part of the design) ---------- */
+  #sheet { padding: 14px 16px 120px; }
+  .intro { max-width: 1180px; margin: 0 auto 10px; font-size: 14px; line-height: 1.45; }
+  .intro h1 { font-size: 20px; margin: 0 0 4px; }
+  .intro .hyp { font-weight: 700; font-size: 15px; margin: 6px 0; }
+  .intro .try { background: #fff; border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+  .intro .try a { font-weight: 700; color: #0b57d0; }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 13px; margin: 8px 0; }
+  .opts b { font-weight: 700; margin-right: 2px; }
+  .opts a { padding: 3px 9px; border-radius: 999px; background: #e3e7ea; color: #1d2329; text-decoration: none; }
+  .opts a.on { background: #1d2329; color: #fff; }
+  section.ctx { max-width: 1180px; margin: 16px auto; }
+  section.ctx > h2 { font-size: 15px; margin: 0 0 2px; }
+  section.ctx > p { font-size: 13px; margin: 0 0 8px; color: #333a40; max-width: 900px; }
+  .row { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+  .cap { font-size: 12px; color: #333a40; margin-top: 4px; }
+  .cap i { font-style: normal; color: #59626a; }
+
+  #switcher { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 4px;
+              background: #111; color: #fff; border-radius: 999px; padding: 5px; box-shadow: 0 6px 24px rgba(0,0,0,.35); font: 600 14px system-ui, sans-serif; }
+  #switcher button { border: 0; background: #2a2a2a; color: #fff; width: 38px; height: 38px; border-radius: 50%; cursor: pointer; font-size: 18px; }
+  #switcher span { padding: 0 12px; min-width: 190px; text-align: center; }
+  body.app #switcher, body.render #switcher { display: none; }
+
+  /* ---------- the icon, as a launcher would mask it ---------- */
+  .ico { display: block; line-height: 0; overflow: hidden; position: relative; flex: none; }
+  .ico svg { width: 100%; height: 100%; display: block; }
+  .m-ios { border-radius: 22.37%; }
+  .m-circle { border-radius: 50%; }
+  .m-rsq { border-radius: 18%; }
+  .m-squircle { clip-path: url(#squircle); }
+  .badge { position: absolute; right: -3px; bottom: -3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(0,0,0,.08);
+           display: grid; place-items: center; }
+  .badge svg { width: 13px; height: 13px; }
+  .icowrap { position: relative; }
+
+  /* iPhone Home Screen */
+  .iosHome { width: 390px; padding: 70px 27px 26px; border-radius: 40px; position: relative; overflow: hidden;
+             background: linear-gradient(160deg, #c9b7e6 0%, #f0c9b5 55%, #f6dfc7 100%); }
+  .iosHome.dark { background: linear-gradient(160deg, #1b2347 0%, #3a2350 60%, #4b2a3a 100%); }
+  .iosHome .sb { position: absolute; top: 0; left: 0; right: 0; height: 54px; color: #fff; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 64px); justify-content: space-between; row-gap: 24px; }
+  .hsapp { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 64px; }
+  .hsapp .hslbl { font: 500 12px -apple-system, "SF Pro Text", system-ui, sans-serif; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.35);
+              width: 76px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ph-tile { width: 100%; height: 100%; display: grid; place-items: center; }
+  .ph-tile svg { width: 52%; height: 52%; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Android Home Screen */
+  .andHome { width: 412px; padding: 40px 20px 26px; border-radius: 26px; position: relative; overflow: hidden;
+             background: linear-gradient(170deg, #284e63 0%, #4f7f74 55%, #9db38b 100%); }
+  .andHome.light { background: linear-gradient(170deg, #d9e6ef 0%, #e9e2d3 60%, #f3ead8 100%); }
+  .andHome .grid5 { display: grid; grid-template-columns: repeat(4, 1fr); row-gap: 22px; justify-items: center; }
+  .andHome .hsapp .hslbl { font: 400 12.5px Roboto, system-ui, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,.4); width: 84px; }
+  .andHome.light .hsapp .hslbl { color: #1f1f1f; text-shadow: none; }
+  .andHome .shape { font-size: 11px; color: rgba(255,255,255,.85); margin-top: 14px; text-align: center; }
+  .andHome.light .shape { color: #444; }
+
+  /* browser tabs */
+  .tabsw { width: 412px; border-radius: 22px; padding: 14px; background: #f1f3f4; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .tabsw.dark { background: #1f1f1f; }
+  .tcard { border-radius: 16px; overflow: hidden; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+  .tabsw.dark .tcard { background: #2d2f31; color: #e3e3e3; }
+  .tcard .th { display: flex; align-items: center; gap: 8px; padding: 9px 10px; font: 500 13px Roboto, system-ui, sans-serif; }
+  .tcard .th .x { margin-left: auto; opacity: .6; }
+  .tcard .thumb { height: 200px; position: relative; overflow: hidden; }
+  .tcard .thumb > div { transform: scale(.47); transform-origin: 0 0; width: 412px; height: 425px; }
+  .tcard.other .thumb { background: repeating-linear-gradient(180deg, #e8eaed 0 10px, #fff 10px 26px); }
+  .tabsw.dark .tcard.other .thumb { background: repeating-linear-gradient(180deg, #3c4043 0 10px, #2d2f31 10px 26px); }
+  .fav { width: 16px; height: 16px; border-radius: 3px; overflow: hidden; flex: none; }
+  .fav svg { width: 100%; height: 100%; display: block; }
+  .deskTabs { display: flex; gap: 2px; padding: 8px 8px 0; background: #dee1e6; border-radius: 10px 10px 0 0; width: 412px; }
+  .deskTabs.dark { background: #202124; }
+  .dtab { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 9px 9px 0 0; font: 400 12.5px system-ui, sans-serif; width: 190px; }
+  .dtab.sel { background: #fff; }
+  .deskTabs.dark .dtab { color: #e8eaed; } .deskTabs.dark .dtab.sel { background: #35363a; }
+
+  /* phone frames */
+  .frameOuter { border-radius: 52px; padding: 11px; background: #1a1c1e; box-shadow: 0 12px 30px rgba(0,0,0,.28); flex: none; }
+  .frameOuter.and { border-radius: 36px; padding: 9px; }
+  .screen { position: relative; overflow: hidden; border-radius: 42px; }
+  .frameOuter.and .screen { border-radius: 28px; }
+  .island { position: absolute; z-index: 9; top: 11px; left: 50%; width: 124px; height: 36px; margin-left: -62px; background: #000; border-radius: 20px; }
+  .homeInd { position: absolute; z-index: 9; bottom: 8px; left: 50%; width: 136px; height: 5px; margin-left: -68px; border-radius: 3px; }
+  .sbar { position: absolute; z-index: 8; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between;
+          font: 600 16px -apple-system, "SF Pro Text", system-ui, sans-serif; letter-spacing: -.01em; }
+  .sbar .tm { width: 130px; text-align: center; }
+  .sbar .ri { width: 130px; display: flex; gap: 6px; justify-content: center; align-items: center; }
+  .sbar svg { display: block; }
+
+  /* Android Chrome tab */
+  .andSys { height: 28px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; font: 500 13px Roboto, system-ui, sans-serif; }
+  .omni { height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 12px; }
+  .omni .pill { flex: 1; height: 44px; border-radius: 22px; display: flex; align-items: center; gap: 10px; padding: 0 14px; font: 400 16px Roboto, system-ui, sans-serif; }
+  .omni .tabs { width: 22px; height: 22px; border: 2px solid currentColor; border-radius: 5px; font: 700 11px Roboto, system-ui, sans-serif; display: grid; place-items: center; }
+  .omni .dots { width: 4px; display: flex; flex-direction: column; gap: 3px; } .omni .dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+  .andNav { height: 26px; display: grid; place-items: center; } .andNav i { width: 108px; height: 4px; border-radius: 2px; background: currentColor; opacity: .55; }
+
+  /* ---------- the Dashboard's Phone Overview (rough, from Visual direction "IJsbeer") ---------- */
+  .dash { --font: "Nunito", system-ui, sans-serif; font-family: var(--font); font-weight: 700; color: var(--ink); background: var(--bg);
+          display: flex; flex-direction: column; height: 100%; position: relative; }
+  .dash.light { --bg: #e6eef5; --surface: #fff; --surface2: #eef3f8; --line: #dae5ee; --ink: #12263a; --mute: #5a7085; --faint: #a7b8c7; --on: #1f6ae0; --on-ink: #fff;
+                --on-soft: #e2edfd; --ok: #1fa565; --shadow: 0 1px 2px rgba(18,38,58,.06), 0 4px 14px rgba(18,38,58,.07); --cborder: 0;
+                --a-water: #1f6ae0; --a-water-s: #e2edfd; --a-klimaat: #0e9a94; --a-klimaat-s: #dcf3f1; --a-energie: #6f52e6; --a-energie-s: #ebe7fd; }
+  .dash.dark { --bg: #0d1722; --surface: #162332; --surface2: #1d2c3c; --line: #273a4d; --ink: #e8f1f9; --mute: #93a8bc; --faint: #4e6175; --on: #5e9cff; --on-ink: #04122a;
+               --on-soft: rgba(94,156,255,.16); --ok: #2f9e6c; --shadow: none; --cborder: 1px solid var(--line);
+               --a-water: #5e9cff; --a-water-s: rgba(94,156,255,.16); --a-klimaat: #2cc7bf; --a-klimaat-s: rgba(44,199,191,.16); --a-energie: #9d88ff; --a-energie-s: rgba(157,136,255,.17); }
+  .dash .top { flex: none; background: var(--topbg, var(--bg)); padding-top: var(--sat, 0px); }
+  .dash .hd { display: flex; align-items: center; gap: 10px; padding: 12px 18px 10px; font-size: 24px; font-weight: 900; }
+  .dash .hd .bear { width: 44px; fill: currentColor; display: block; }
+  .dash .hd .grow { flex: 1; }
+  .dash .cdot { width: 12px; height: 12px; border-radius: 50%; background: var(--ok); }
+  .dash .gear { width: 30px; height: 30px; color: var(--mute); }
+  .dash .body { flex: 1; min-height: 0; overflow: hidden; padding: 4px 14px 14px; display: flex; flex-direction: column; gap: 12px; }
+  body.app .dash .body { overflow-y: auto; }
+  .dash .card { background: var(--surface); border: var(--cborder); border-radius: 22px; box-shadow: var(--shadow); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; flex: none; }
+  .dash .card.isOn { background: var(--on-soft); }
+  .dash .lbl { display: flex; align-items: center; gap: 10px; font-size: 17px; }
+  .dash .lbl .ic { width: 34px; height: 34px; padding: 7px; border-radius: 50%; background: var(--area-s); color: var(--area); }
+  .dash .ic { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .dash [data-area="water"] { --area: var(--a-water); --area-s: var(--a-water-s); }
+  .dash [data-area="klimaat"] { --area: var(--a-klimaat); --area-s: var(--a-klimaat-s); }
+  .dash [data-area="energie"] { --area: var(--a-energie); --area-s: var(--a-energie-s); }
+  .dash .word { margin-left: auto; font-size: 15px; background: var(--on); color: var(--on-ink); padding: 3px 13px; border-radius: 999px; }
+  .dash .segs { display: flex; gap: 4px; background: var(--surface2); border-radius: 999px; padding: 5px; }
+  .dash .card.isOn .segs { background: var(--surface); }
+  .dash .seg { flex: 1; text-align: center; padding: 11px 0; border-radius: 999px; font-size: 18px; color: var(--mute); }
+  .dash .seg.sel { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.14), 0 4px 10px rgba(0,0,0,.07); }
+  .dash .seg.sel.on { background: var(--on); color: var(--on-ink); }
+  .dash .val { font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; }
+  .dash .val small { font-size: .5em; }
+  .dash .tank { display: flex; align-items: center; gap: 16px; }
+  .dash .tank .t { width: 44px; height: 70px; border-radius: 12px; background: var(--area-s); position: relative; overflow: hidden; }
+  .dash .tank .t i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--area); }
+  .dash .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; flex: none; }
+  .dash .g2 .card { padding: 12px 14px; }
+  .dash .tabbar { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding-bottom: var(--sab, 0px); }
+  .dash .tab { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 2px 8px; min-height: 60px; font-size: 13px; color: var(--mute); }
+  .dash .tab .ic { width: 58px; height: 32px; padding: 5px 16px; border-radius: 999px; }
+  .dash .tab.sel { color: var(--ink); }
+  .dash .tab.sel .ic { background: var(--on-soft); color: var(--on); }
+  .dash .proto { position: absolute; left: 8px; bottom: calc(var(--sab, 0px) + 66px); font: 600 11px system-ui, sans-serif; background: rgba(0,0,0,.55); color: #fff;
+                 padding: 4px 9px; border-radius: 999px; text-decoration: none; opacity: .8; }
+
+  /* app view: the page itself is the app */
+  body.app { background: var(--appbg, #e6eef5); }
+  body.app #sheet { display: none; }
+  body.app #appRoot { position: fixed; inset: 0; }
+  body.app .dash { --sat: env(safe-area-inset-top); --sab: env(safe-area-inset-bottom); }
+  body:not(.app) #appRoot { display: none; }
+  body.render { background: transparent; }
+  body.render #sheet, body.render #appRoot { display: none; }
+  #renderRoot { line-height: 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- a superellipse ("squircle") mask like Samsung's One UI, in objectBoundingBox units -->
+  <clipPath id="squircle" clipPathUnits="objectBoundingBox"><path d="M.5 0C.92 0 1 .08 1 .5S.92 1 .5 1 0 .92 0 .5.08 0 .5 0Z"/></clipPath>
+</svg>
+<div id="sheet"></div>
+<div id="appRoot"></div>
+<div id="renderRoot"></div>
+<div id="switcher"><button id="prev" title="Previous variant (←)">‹</button><span id="vlabel"></span><button id="next" title="Next variant (→)">›</button></div>
+<script>
+// ---------------------------------------------------------------------------------------------------------------------
+// The polar bear from src/assets/polarbear.svg
+const BEAR_D = 'M7068.1,2778.1c-378.1-49.1-780.7-141-1334.6-306.6c-173.7-53.1-390.4-112.4-480.3-132.8c-255.5-61.3-795-128.8-1042.3-128.8c-210.5-2.1-235,2-376.1,63.3c-157.4,69.5-296.3,83.8-400.6,45c-30.7-12.3-120.6-67.4-200.3-124.7c-81.7-55.2-394.5-253.4-699-439.4c-302.5-186-619.3-392.4-705.1-459.8c-83.8-65.4-314.7-216.6-510.9-335.2C996,767,938.8,724.1,740.6,523.8C521.9,303.1,519.8,301,515.8,200.9c-2-92-14.3-118.5-181.9-337.2C68.2-491.9,49.8-547.1,174.4-612.5c175.8-92,224.8-112.4,306.6-124.7c112.4-16.3,318.8,30.7,439.4,102.2c57.2,32.7,167.6,61.3,347.4,89.9c147.2,24.5,312.7,53.2,367.9,63.4c57.2,10.2,139,24.5,183.9,30.7c145.1,22.5,445.5,124.7,619.3,212.5c169.6,85.8,206.4,89.9,353.6,51.1c20.4-6.1,55.2-73.6,89.9-177.8c55.2-159.4,57.2-192.1,67.4-627.5c8.2-402.6-12.3-803.2-49.1-1003.5c-6.1-34.7-53.1-83.8-139-147.1l-130.8-96.1h-198.3c-108.3,0-216.6-10.2-241.2-22.5c-63.4-32.7-177.8-145.1-177.8-173.7c0-30.7,124.7-89.9,188-89.9c26.6,0,67.4-14.3,89.9-30.7c32.7-24.5,139-28.6,600.9-30.7c308.6,0,574.3,8.2,590.7,18.4c18.4,12.3,24.5,36.8,14.3,73.6c-20.4,77.7,16.3,155.3,98.1,208.5c38.8,24.5,155.3,116.5,257.5,202.3c249.3,210.5,275.9,265.7,259.6,549.8c-12.3,198.3-10.2,212.5,77.7,527.3c128.8,449.6,165.6,537.5,243.2,596.8c96.1,73.6,175.8,63.3,400.6-47c155.3-77.7,200.3-110.4,235-171.7c22.5-40.9,100.1-147.2,171.7-235c143.1-175.8,194.2-273.9,224.8-447.6c45-235,159.4-394.5,374-506.9c196.2-106.3,275.9-183.9,290.2-286.1c12.2-75.6,6.1-102.2-36.8-163.5c-53.1-77.7-85.8-190.1-65.4-212.5c24.5-22.5,369.9-12.3,459.9,14.3c49,14.3,118.5,53.1,151.2,85.8l61.3,61.3l-10.2,447.6c-10.2,492.5-14.3,513-141,539.6c-83.8,16.4-94,59.3-40.9,204.4c40.9,110.4,59.3,265.7,83.8,672.4c0,32.7,194.2,134.9,275.9,149.2c83.8,12.3,100.2,4.1,308.6-132.9c120.6-79.7,398.5-235,617.2-343.3c284.1-141,427.2-224.8,502.8-292.3l104.2-98.1l6.1-165.6l8.2-165.5l-134.9-130.8c-124.7-118.5-134.9-134.9-134.9-212.5c0-73.6,6.1-85.8,42.9-85.8c22.5,0,61.3-10.2,83.8-22.5c57.2-30.7,239.1,26.6,304.5,96.1c26.6,28.6,69.5,49.1,102.2,49.1c30.7,0,104.2,32.7,163.5,71.5c59.3,40.9,118.6,69.5,134.9,63.3c30.7-12.2,34.8-128.8,8.2-200.3c-14.3-40.9-40.9-51.1-173.7-71.5c-198.2-32.7-263.6-67.4-329-175.8c-67.4-118.5-67.4-173.7,6.1-190.1c30.7-6.1,67.4-16.3,83.8-20.4c16.3-6.1,65.4,4.1,112.4,20.4c151.2,51.1,275.9,73.6,412.8,73.6h134.9l143.1,139c173.7,165.5,459.9,519.1,502.8,617.2c18.4,45,24.5,110.4,20.4,181.9c-10.2,108.3-12.3,112.4-204.4,296.3c-226.8,214.6-208.5,161.5-233,717.4c-14.3,345.4,6.1,543.6,87.9,846.1c45,167.6,53.1,239.1,55.2,492.6c2,282-2.1,306.6-67.5,500.7c-79.7,239.1-200.3,492.5-290.2,605c-114.5,145.1-570.2,412.9-911.5,535.5c-235,85.8-449.6,116.5-770.5,114.4C7407.4,2804.7,7182.6,2792.4,7068.1,2778.1z';
+const BEAR = `<svg class="bear" viewBox="0 225 1000 565" aria-hidden="true"><g transform="translate(0,511) scale(0.1,-0.1)"><path d="${BEAR_D}"/></g></svg>`;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The five icon variants, each a full-bleed 100x100 canvas. The bear stays inside the maskable safe zone (a centred
+// circle of radius 40) except in E, which crops it on purpose.
+let gid = 0;
+const bear = (x, y, w, fill) => `<svg x="${x}" y="${y}" width="${w}" height="${(w * 0.565).toFixed(2)}" viewBox="0 225 1000 565" overflow="visible"><g transform="translate(0,511) scale(0.1,-0.1)"><path fill="${fill}" d="${BEAR_D}"/></g></svg>`;
+const crop = (vb, fill) => `<svg x="0" y="0" width="100" height="100" viewBox="${vb}"><g transform="translate(0,511) scale(0.1,-0.1)"><path fill="${fill}" d="${BEAR_D}"/></g></svg>`;
+const grad = (a, b, c) => { const id = 'g' + (++gid);
+  return [id, `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/>${c ? `<stop offset=".55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/>` : `<stop offset="1" stop-color="${b}"/>`}</linearGradient>`]; };
+const VARIANTS = {
+  A: { name: 'IJswit', hyp: 'A · IJswit: the navy bear on the light theme\'s ice white, like the Dashboard\'s own header. Quiet and on-brand; the question is whether it stands out among other apps, and whether it looks unfinished on a light wallpaper.',
+       svg: () => { const [g, d] = grad('#f6fafd', '#dbe7f1'); return `<defs>${d}</defs><rect width="100" height="100" fill="url(#${g})"/>${bear(12, 33, 76, '#12263a')}`; } },
+  B: { name: 'Waterblauw', hyp: 'B · Waterblauw: the white bear on Water blue, the Dashboard\'s "on" colour. Bold and easy to find on any wallpaper, a white bear the way you\'d picture a polar bear.',
+       svg: () => { const [g, d] = grad('#4a90f5', '#1f6ae0', '#1858c8'); return `<defs>${d}</defs><rect width="100" height="100" fill="url(#${g})"/>${bear(12, 33, 76, '#ffffff')}`; } },
+  C: { name: 'Nacht', hyp: 'C · Nacht: the near-white bear on the dark theme\'s deep navy, the same look as the Panel\'s Night screen and boot splash. Calm, and it doesn\'t glare from a Phone in bed.',
+       svg: () => { const [g, d] = grad('#1a2b3e', '#0d1722'); return `<defs>${d}</defs><rect width="100" height="100" fill="url(#${g})"/>${bear(12, 33, 76, '#e8f1f9')}`; } },
+  D: { name: 'IJsschots', hyp: 'D · IJsschots: a small scene, the white bear on an ice floe in blue water. The most character and the most "Lars"; the question is whether a scene still reads at Home Screen size and as a 16 px favicon.',
+       svg: () => { const [g1, d1] = grad('#5a9af4', '#2a74e4'); const [g2, d2] = grad('#1a55b8', '#0c2c66');
+         return `<defs>${d1}${d2}</defs><rect width="100" height="100" fill="url(#${g1})"/><rect y="67" width="100" height="33" fill="url(#${g2})"/>
+           <path d="M9 67.5 L19 63.6 L83 63.2 L92 67.5 L85 72.5 L15 73 Z" fill="#c4dbf1"/><path d="M9 67.5 L19 63.6 L83 63.2 L92 67.5 Z" fill="#ffffff"/>
+           ${bear(15, 27.8, 70, '#ffffff')}`; } },
+  E: { name: 'Kop', hyp: 'E · Kop: a close-up of the bear\'s head and front leg, cropped off the edges, white on Water blue. Bigger shapes, so it should read best at the smallest sizes; but is it still recognisably the bear from the Panel?',
+       svg: () => { const [g, d] = grad('#4a90f5', '#1f6ae0', '#1858c8'); return `<defs>${d}</defs><rect width="100" height="100" fill="url(#${g})"/>${crop('-80 200 560 560', '#ffffff')}`; } },
+};
+const KEYS = Object.keys(VARIANTS);
+const iconSvg = (k) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">${VARIANTS[k].svg()}</svg>`;
+
+// ---------------------------------------------------------------------------------------------------------------------
+const q = new URLSearchParams(location.search);
+const V = (q.get('variant') || 'A').toUpperCase() in VARIANTS ? (q.get('variant') || 'A').toUpperCase() : 'A';
+const BAR = q.get('bar') || 'page';
+const STATUS = q.get('status') || 'default';
+const NAME = q.get('name') || 'Lars';
+const TITLE = q.get('title') || 'lars';
+const THEME = q.get('theme') || 'system';
+
+const IC = {
+  home: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  water: '<path d="M12 3.5s-6 6.6-6 11a6 6 0 0 0 12 0c0-4.4-6-11-6-11z"/>',
+  gray: '<path d="M12 3.5s-6 6.6-6 11a6 6 0 0 0 12 0c0-4.4-6-11-6-11z"/><path d="M8 15.5h8"/>',
+  klimaat: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/>',
+  energie: '<path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/>',
+  tap: '<path d="M3.5 10h7.5a4 4 0 0 1 4 4v1.5"/><path d="M3.5 7v6"/><path d="M8 10V6.5"/><path d="M5.5 6.5h5"/><path d="M15 19.2v.3"/>',
+  flame: '<path d="M12 3c.5 3 4.5 5 4.5 10a4.5 4.5 0 0 1-9 0c0-2.4 1.2-3.8 2.3-4.8.1 1.8.9 2.9 2 3.3-.6-3 .2-5.8.2-8.5z"/>',
+  house: '<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/>',
+  fridge: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12M9 6v1.5M9 13v2.5"/>',
+  battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.5v3M6.5 10v4M9.5 10v4"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.6"/>',
+};
+const ic = (k, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24">${IC[k]}</svg>`;
+
+// Placeholder apps around ours on the Home Screens: neutral tiles, generic names, no real brands.
+const OTHERS = [
+  ['Agenda', '#ef5350', '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'],
+  ['Foto\'s', '#f0a030', '<circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>'],
+  ['Kaarten', '#3aa76d', '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>'],
+  ['Weer', '#3d8bd9', '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 2A3 3 0 0 0 7 18z"/>'],
+  ['Notities', '#e8c547', '<path d="M6 4h12v16H6z"/><path d="M9 9h6M9 13h6"/>'],
+  ['Klok', '#3b3f45', '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>'],
+  ['Camera', '#6b7178', '<rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M9 7l1.5-3h3L15 7"/>'],
+];
+const tile = ([, bg, glyph]) => `<div class="ph-tile" style="background:${bg}"><svg viewBox="0 0 24 24">${glyph}</svg></div>`;
+const ourIcon = (size, mask, extra = '') => `<div class="icowrap" style="width:${size}px;height:${size}px"><div class="ico ${mask}" style="width:${size}px;height:${size}px">${iconSvg(V)}</div>${extra}</div>`;
+// A generic browser mark, standing in for the badge Android may put on a browser shortcut (not any real browser's logo).
+const BROWSER_BADGE = `<span class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="#5f6368" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg></span>`;
+
+// iOS status bar glyphs, generic
+const sbGlyphs = (c) => `<svg width="18" height="12" viewBox="0 0 18 12" fill="${c}"><rect x="0" y="8" width="3" height="4" rx=".8"/><rect x="5" y="5.5" width="3" height="6.5" rx=".8"/><rect x="10" y="3" width="3" height="9" rx=".8"/><rect x="15" y="0" width="3" height="12" rx=".8"/></svg>
+  <svg width="16" height="12" viewBox="0 0 16 12" fill="${c}"><path d="M8 2.3c2.3 0 4.4.9 6 2.4l1.2-1.3A10.4 10.4 0 0 0 8 .5 10.4 10.4 0 0 0 .8 3.4L2 4.7a8.6 8.6 0 0 1 6-2.4zm0 3.6c1.3 0 2.5.5 3.4 1.3l1.2-1.3A6.7 6.7 0 0 0 8 4.1a6.7 6.7 0 0 0-4.6 1.8l1.2 1.3c.9-.8 2.1-1.3 3.4-1.3zM8 9.4l2-2.1a3 3 0 0 0-4 0z"/></svg>
+  <svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="${c}" opacity=".4"/><rect x="2" y="2" width="19" height="9" rx="2.2" fill="${c}"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2z" fill="${c}" opacity=".4"/></svg>`;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The Phone Overview, rough: enough of the real header, cards and tab bar to judge the frame around them.
+function dashHtml(theme, { sat = '0px', sab = '0px', topbg = '', protoLink = false } = {}) {
+  const style = `--sat:${sat};--sab:${sab};${topbg ? `--topbg:${topbg};` : ''}`;
+  const tabs = [['home', 'Overzicht'], ['water', 'Water'], ['klimaat', 'Klimaat'], ['energie', 'Energie']];
+  return `<div class="dash ${theme}" style="${style}">
+    <div class="top"><div class="hd">${BEAR}<span>${NAME}</span><span class="grow"></span><span class="cdot" title="Verbonden"></span>${ic('gear', 'ic gear')}</div></div>
+    <div class="body">
+      <div class="card isOn" data-area="water"><div class="lbl">${ic('tap')}Waterpomp<span class="word">Aan</span></div>
+        <div class="segs"><span class="seg">Uit</span><span class="seg sel on">Aan</span></div></div>
+      <div class="card" data-area="water"><div class="lbl">${ic('water')}Vers water</div>
+        <div class="tank"><div class="t"><i style="height:62%"></i></div><div class="val" style="font-size:60px">62<small>%</small></div></div></div>
+      <div class="card" data-area="water"><div class="lbl">${ic('flame')}Boiler</div>
+        <div class="segs"><span class="seg sel">Uit</span><span class="seg">50°</span><span class="seg">70°</span></div></div>
+      <div class="g2">
+        <div class="card" data-area="water"><div class="lbl">${ic('gray')}Grijs water</div><div class="val" style="font-size:30px">38<small>%</small></div></div>
+        <div class="card" data-area="klimaat"><div class="lbl">${ic('house')}Binnen</div><div class="val" style="font-size:30px">19,4°</div></div>
+      </div>
+    </div>
+    <nav class="tabbar">${tabs.map(([k, l], i) => `<div class="tab${i ? '' : ' sel'}" data-area="${k}">${ic(k)}<span>${l}</span></div>`).join('')}</nav>
+    ${protoLink ? `<a class="proto" href="${sheetUrl()}">prototype ▸ sheet</a>` : ''}
+  </div>`;
+}
+
+// What each iPhone status-bar style looks like over the app. PROVISIONAL until the platform research is in.
+const STATUS_LOOK = {
+  'default':           { label: 'default', page: false, band: { light: '#ffffff', dark: '#000000' }, text: { light: '#000', dark: '#fff' } },
+  'black-translucent': { label: 'black-translucent', page: true, text: { light: '#fff', dark: '#fff' } },
+  'black':             { label: 'black', page: false, band: { light: '#000000', dark: '#000000' }, text: { light: '#fff', dark: '#fff' } },
+};
+const PAGE_BG = { light: '#e6eef5', dark: '#0d1722' };
+const SAT = 59, SAB = 34; // iPhone with Dynamic Island, portrait
+
+function iphoneFrame(theme, status) {
+  const look = STATUS_LOOK[status];
+  const textC = look.text[theme];
+  let inner;
+  if (look.page) {
+    // The page draws under the status bar; the header's own background runs up behind it.
+    inner = dashHtml(theme, { sat: SAT + 'px', sab: SAB + 'px' });
+  } else {
+    // The system draws a band; the page starts below it.
+    inner = `<div style="height:${SAT}px;background:${look.band[theme]}"></div><div style="height:${844 - SAT}px">${dashHtml(theme, { sab: SAB + 'px' })}</div>`;
+  }
+  return `<div class="frameOuter"><div class="screen" style="width:390px;height:844px;background:${PAGE_BG[theme]}">
+      <div class="island"></div>
+      <div class="sbar" style="height:${SAT - 5}px;color:${textC}"><span class="tm">9:41</span><span class="ri">${sbGlyphs(textC)}</span></div>
+      ${inner}
+      <div class="homeInd" style="background:${theme === 'dark' ? '#fff' : '#000'}"></div>
+    </div></div>`;
+}
+
+// Android's Chrome tab: the toolbar and the system bar above it take the page's theme-color, if any.
+function chromeColours(theme) {
+  if (BAR === 'page') return { bg: PAGE_BG[theme], ink: theme === 'dark' ? '#e8f1f9' : '#12263a', pill: theme === 'dark' ? 'rgba(255,255,255,.1)' : 'rgba(18,38,58,.07)' };
+  if (BAR === 'blue') return { bg: '#1f6ae0', ink: '#fff', pill: 'rgba(255,255,255,.18)' };
+  return theme === 'dark' ? { bg: '#1f1f1f', ink: '#e3e3e3', pill: '#303134' } : { bg: '#ffffff', ink: '#1f1f1f', pill: '#eff1f3' };
+}
+function androidTab(theme, h = 860) {
+  const c = chromeColours(theme);
+  return `<div class="frameOuter and"><div class="screen" style="width:412px;height:${h}px;background:${PAGE_BG[theme]};display:flex;flex-direction:column">
+      <div style="background:${c.bg};color:${c.ink};flex:none">
+        <div class="andSys"><span>9:41</span><span>▾ ▴ ▮</span></div>
+        <div class="omni"><span style="font-size:22px;line-height:1">⌂</span><div class="pill" style="background:${c.pill}"><span style="font-size:17px;opacity:.75">ⓘ</span><span>lars.local</span></div>
+          <span class="tabs">1</span><span class="dots"><i></i><i></i><i></i></span></div>
+      </div>
+      <div style="flex:1;min-height:0">${dashHtml(theme)}</div>
+      <div class="andNav" style="background:${PAGE_BG[theme]};color:${theme === 'dark' ? '#fff' : '#000'}"><i></i></div>
+    </div></div>`;
+}
+
+const titleText = () => TITLE === 'screen' ? `Overzicht · ${NAME}` : NAME;
+function tabSwitcher(theme) {
+  const fav = `<span class="fav">${iconSvg(V)}</span>`;
+  return `<div class="tabsw ${theme}">
+      <div class="tcard"><div class="th">${fav}<span>${titleText()}</span><span class="x">✕</span></div><div class="thumb"><div>${dashHtml(theme)}</div></div></div>
+      <div class="tcard other"><div class="th"><span class="fav" style="background:#9aa0a6"></span><span>Recept: pannenkoeken</span><span class="x">✕</span></div><div class="thumb"></div></div>
+    </div>`;
+}
+function deskTabs(theme) {
+  return `<div class="deskTabs ${theme}"><div class="dtab sel"><span class="fav">${iconSvg(V)}</span><span>${titleText()}</span></div><div class="dtab"><span class="fav" style="background:#9aa0a6"></span><span>Recept: pannenkoeken</span></div></div>`;
+}
+
+function iosHome(dark) {
+  const apps = [OTHERS[0], OTHERS[1], 'US', OTHERS[2], OTHERS[3], OTHERS[4], OTHERS[5], OTHERS[6]];
+  return `<div class="iosHome ${dark ? 'dark' : ''}"><div class="island" style="top:11px"></div>
+      <div class="sbar" style="height:50px;color:#fff"><span class="tm">9:41</span><span class="ri">${sbGlyphs('#fff')}</span></div>
+      <div class="grid4">${apps.map(a => a === 'US'
+        ? `<div class="hsapp">${ourIcon(64, 'm-ios')}<span class="hslbl">${NAME}</span></div>`
+        : `<div class="hsapp"><div class="ico m-ios" style="width:64px;height:64px">${tile(a)}</div><span class="hslbl">${a[0]}</span></div>`).join('')}</div>
+    </div>`;
+}
+function andHome(light) {
+  const shapes = [['m-circle', 'circle'], ['m-squircle', 'squircle'], ['m-rsq', 'rounded square'], ['m-circle', 'circle + browser badge', true]];
+  return `<div class="andHome ${light ? 'light' : ''}">
+      <div class="grid5">${OTHERS.slice(0, 4).map(a => `<div class="hsapp"><div class="ico m-circle" style="width:56px;height:56px">${tile(a)}</div><span class="hslbl">${a[0]}</span></div>`).join('')}
+        ${shapes.map(([m, , b]) => `<div class="hsapp">${ourIcon(56, m, b ? BROWSER_BADGE : '')}<span class="hslbl">${NAME}</span></div>`).join('')}</div>
+      <div class="shape">Our icon in the launcher's masks: ${shapes.map(s => s[1]).join(' · ')}</div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+function url(over) { const p = new URLSearchParams(location.search); for (const [k, v] of Object.entries(over)) { if (v == null) p.delete(k); else p.set(k, v); } return '?' + p.toString(); }
+function sheetUrl() { return url({ app: null }); }
+const opt = (key, cur, vals) => vals.map(([v, l]) => `<a href="${url({ [key]: v })}" class="${cur === v ? 'on' : ''}">${l}</a>`).join('');
+
+function renderSheet() {
+  const v = VARIANTS[V];
+  const sizes = [[180, 'iOS, @3x'], [64, 'iPhone Home Screen'], [56, 'Android launcher'], [32, 'favicon 32'], [16, 'favicon 16']];
+  document.getElementById('sheet').innerHTML = `
+    <div class="intro">
+      <h1>Home Screen name and icon · prototype</h1>
+      <div>Five icon variants, switchable with the bar at the bottom or ← →. Everything is drawn at real CSS size: on a Phone it's the size you'd see; on a laptop it's larger than in the hand. Throwaway, on stub data.</div>
+      <div class="hyp">${v.hyp}</div>
+      <div class="try"><b>Try it for real on a Phone:</b> open this page on the Phone, then <a href="${url({ app: 1 })}">open as the app</a> and add it to the Home Screen
+        (iPhone: Share → Zet op beginscherm; Android: ⋮ → Toevoegen aan startscherm). The Home Screen then shows this variant's real icon in your launcher's own mask, and the app opens as it would from <code>lars.local</code>.
+        Each URL is its own Home Screen app, so you can add several variants side by side. In the app, "prototype ▸ sheet" brings you back here.</div>
+      <div class="opts"><span><b>Address bar (theme-color):</b> ${opt('bar', BAR, [['page', 'page colour'], ['blue', 'Water blue'], ['none', 'none']])}</span>
+        <span><b>iPhone status bar:</b> ${opt('status', STATUS, Object.keys(STATUS_LOOK).map(k => [k, STATUS_LOOK[k].label]))}</span>
+        <span><b>Tab title:</b> ${opt('title', TITLE, [['lars', NAME], ['screen', 'Overzicht · ' + NAME]])}</span>
+        <span><b>Name:</b> ${opt('name', NAME, [['Lars', 'Lars'], ['Lars camper', 'Lars camper'], ['Lars Dashboard', 'Lars Dashboard']])}</span></div>
+    </div>
+
+    <section class="ctx"><h2>The icon at each size</h2><p>Unmasked, as exported. iOS rounds the corners itself; Android's launcher masks it to its own shape.</p>
+      <div class="row">${sizes.map(([s, l]) => `<div><div class="ico" style="width:${s}px;height:${s}px">${iconSvg(V)}</div><div class="cap">${s} px <i>${l}</i></div></div>`).join('')}</div></section>
+
+    <section class="ctx"><h2>iPhone Home Screen</h2><p>Among other apps, on a light and a dark wallpaper. The name under the icon is "${NAME}".</p>
+      <div class="row">${iosHome(false)}${iosHome(true)}</div></section>
+
+    <section class="ctx"><h2>Android Home Screen</h2><p>Android opens the icon in a Chrome tab. The launcher decides the shape; which of these your Phone shows is what the real install above settles.</p>
+      <div class="row">${andHome(false)}${andHome(true)}</div></section>
+
+    <section class="ctx"><h2>Android: the Dashboard in a Chrome tab</h2><p>The address bar and the system bar above it take the page's theme-color (now: ${BAR === 'page' ? 'the page colour, so the header runs on into the bar' : BAR === 'blue' ? 'Water blue' : 'none, so Chrome\'s own colour'}). The Phone layout fits the height under it.</p>
+      <div class="row">${androidTab('light')}${androidTab('dark')}</div></section>
+
+    <section class="ctx"><h2>Tab switcher and favicon</h2><p>Android's Chrome tab switcher shows the title and favicon; so does a browser tab, at 16 px.</p>
+      <div class="row">${tabSwitcher('light')}${tabSwitcher('dark')}</div>
+      <div class="row" style="margin-top:14px"><div>${deskTabs('light')}</div><div>${deskTabs('dark')}</div></div></section>
+
+    <section class="ctx"><h2>iPhone: opened full-screen from the Home Screen</h2><p>Status bar style "${STATUS}" (provisional look, being checked), with the Dynamic Island and the home indicator. The header keeps clear of the island; the tab bar keeps clear of the home indicator.</p>
+      <div class="row">${iphoneFrame('light', STATUS)}${iphoneFrame('dark', STATUS)}</div></section>
+
+    <section class="ctx"><h2>Manifest</h2><p>What this variant ships. The manifest has no dark colours, so the page's theme-color meta tags carry light and dark.</p>
+      <pre style="background:#fff;border-radius:10px;padding:10px 12px;font-size:12px;overflow:auto;max-width:620px">${manifestText()}</pre></section>`;
+}
+
+function manifestText() {
+  return JSON.stringify({ name: NAME, short_name: NAME, lang: 'nl', display: 'standalone', background_color: '#e6eef5', theme_color: BAR === 'blue' ? '#1f6ae0' : '#e6eef5',
+    icons: [{ src: `icon-${V}-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: `icon-${V}-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: `icon-${V}-192.png`, sizes: '192x192', type: 'image/png', purpose: 'maskable' }, { src: `icon-${V}-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }, null, 2);
+}
+
+function renderApp() {
+  document.body.classList.add('app');
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  const draw = () => {
+    const theme = THEME === 'system' ? (mq.matches ? 'dark' : 'light') : THEME;
+    document.body.style.setProperty('--appbg', PAGE_BG[theme]);
+    document.getElementById('appRoot').innerHTML = dashHtml(theme, { protoLink: true });
+  };
+  draw(); mq.addEventListener('change', draw);
+}
+
+function renderIcon(k, px) {
+  document.body.classList.add('render');
+  document.getElementById('renderRoot').innerHTML = `<div style="width:${px}px;height:${px}px">${iconSvg(k)}</div>`;
+  document.querySelector('#renderRoot svg').setAttribute('width', px); document.querySelector('#renderRoot svg').setAttribute('height', px);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+function go(d) { const i = (KEYS.indexOf(V) + d + KEYS.length) % KEYS.length; location.replace(url({ variant: KEYS[i] })); }
+document.getElementById('prev').onclick = () => go(-1);
+document.getElementById('next').onclick = () => go(1);
+addEventListener('keydown', (e) => {
+  if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1);
+});
+document.getElementById('vlabel').textContent = `${V} (${VARIANTS[V].name})`;
+
+if (q.get('render')) renderIcon((q.get('render') || 'A').toUpperCase(), +(q.get('px') || 512));
+else if (q.get('app')) renderApp();
+else renderSheet();
+</script>
+</body>
+</html>
