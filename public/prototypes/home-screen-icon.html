@@ -316,13 +316,17 @@ function dashHtml(theme, { sat = '0px', sab = '0px', topbg = '', protoLink = fal
   </div>`;
 }
 
-// What each iPhone status-bar style looks like over the app. PROVISIONAL until the platform research is in.
-const STATUS_LOOK = {
-  'default':           { label: 'default', page: false, band: { light: '#ffffff', dark: '#000000' }, text: { light: '#000', dark: '#fff' } },
-  'black-translucent': { label: 'black-translucent', page: true, text: { light: '#fff', dark: '#fff' } },
-  'black':             { label: 'black', page: false, band: { light: '#000000', dark: '#000000' }, text: { light: '#fff', dark: '#fff' } },
-};
+// What each iPhone status-bar style looks like over the app, per research/home-screen-icon-platforms (iOS 26/27):
+// default: a solid band in the page's own colour, sampled from the top of the page; the page starts below it.
+//   The text colour isn't documented; assumed dark on light, light on dark.
+// black-translucent: deprecated (WebKit engineer); the page runs under the bar, and iOS 27 lays a blur over the top ~80-100 pt.
+// black: the old docs' black band; no current statement.
 const PAGE_BG = { light: '#e6eef5', dark: '#0d1722' };
+const STATUS_LOOK = {
+  'default':           { label: 'automatic (default)', page: false, band: PAGE_BG, text: { light: '#000', dark: '#fff' } },
+  'black-translucent': { label: 'under the bar (black-translucent)', page: true, blur: 92, text: { light: '#000', dark: '#fff' } },
+  'black':             { label: 'black band (black)', page: false, band: { light: '#000000', dark: '#000000' }, text: { light: '#fff', dark: '#fff' } },
+};
 const SAT = 59, SAB = 34; // iPhone with Dynamic Island, portrait
 
 function iphoneFrame(theme, status) {
@@ -331,7 +335,9 @@ function iphoneFrame(theme, status) {
   let inner;
   if (look.page) {
     // The page draws under the status bar; the header's own background runs up behind it.
-    inner = dashHtml(theme, { sat: SAT + 'px', sab: SAB + 'px' });
+    inner = dashHtml(theme, { sat: SAT + 'px', sab: SAB + 'px' }) +
+      `<div style="position:absolute;z-index:7;top:0;left:0;right:0;height:${look.blur}px;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);
+         background:linear-gradient(${PAGE_BG[theme]}cc, ${PAGE_BG[theme]}00);-webkit-mask-image:linear-gradient(#000 55%, transparent);mask-image:linear-gradient(#000 55%, transparent)"></div>`;
   } else {
     // The system draws a band; the page starts below it.
     inner = `<div style="height:${SAT}px;background:${look.band[theme]}"></div><div style="height:${844 - SAT}px">${dashHtml(theme, { sab: SAB + 'px' })}</div>`;
@@ -344,8 +350,11 @@ function iphoneFrame(theme, status) {
     </div></div>`;
 }
 
-// Android's Chrome tab: the toolbar and the system bar above it take the page's theme-color, if any.
+// Android's Chrome tab: the toolbar and the system bar above it take the page's theme-color, if any. Per the research,
+// a normal tab ignores it while Chrome is in its dark theme (and for colours lighter than 94 % HSL lightness), so in
+// dark the toolbar is always Chrome's own.
 function chromeColours(theme) {
+  if (theme === 'dark') return { bg: '#1f1f1f', ink: '#e3e3e3', pill: '#303134' };
   if (BAR === 'page') return { bg: PAGE_BG[theme], ink: theme === 'dark' ? '#e8f1f9' : '#12263a', pill: theme === 'dark' ? 'rgba(255,255,255,.1)' : 'rgba(18,38,58,.07)' };
   if (BAR === 'blue') return { bg: '#1f6ae0', ink: '#fff', pill: 'rgba(255,255,255,.18)' };
   return theme === 'dark' ? { bg: '#1f1f1f', ink: '#e3e3e3', pill: '#303134' } : { bg: '#ffffff', ink: '#1f1f1f', pill: '#eff1f3' };
@@ -385,7 +394,8 @@ function iosHome(dark) {
     </div>`;
 }
 function andHome(light) {
-  const shapes = [['m-circle', 'circle'], ['m-squircle', 'squircle'], ['m-rsq', 'rounded square'], ['m-circle', 'circle + browser badge', true]];
+  // The launcher badges every pinned shortcut with the app that made it (Chrome); a maskable icon fills its shape.
+  const shapes = [['m-squircle', 'squircle (your Phone)', true], ['m-rsq', 'rounded square', true], ['m-circle', 'circle', true], ['m-circle', 'circle, no badge']];
   return `<div class="andHome ${light ? 'light' : ''}">
       <div class="grid5">${OTHERS.slice(0, 4).map(a => `<div class="hsapp"><div class="ico m-circle" style="width:56px;height:56px">${tile(a)}</div><span class="hslbl">${a[0]}</span></div>`).join('')}
         ${shapes.map(([m, , b]) => `<div class="hsapp">${ourIcon(56, m, b ? BROWSER_BADGE : '')}<span class="hslbl">${NAME}</span></div>`).join('')}</div>
@@ -421,17 +431,17 @@ function renderSheet() {
     <section class="ctx"><h2>iPhone Home Screen</h2><p>Among other apps, on a light and a dark wallpaper. The name under the icon is "${NAME}".</p>
       <div class="row">${iosHome(false)}${iosHome(true)}</div></section>
 
-    <section class="ctx"><h2>Android Home Screen</h2><p>Android opens the icon in a Chrome tab. The launcher decides the shape; which of these your Phone shows is what the real install above settles.</p>
+    <section class="ctx"><h2>Android Home Screen</h2><p>Android opens the icon in a Chrome tab. The launcher decides the shape, and the maskable icon fills it. The launcher also badges every Home Screen shortcut with Chrome's icon (drawn here as a generic globe), so over HTTP the badge can't be avoided.</p>
       <div class="row">${andHome(false)}${andHome(true)}</div></section>
 
-    <section class="ctx"><h2>Android: the Dashboard in a Chrome tab</h2><p>The address bar and the system bar above it take the page's theme-color (now: ${BAR === 'page' ? 'the page colour, so the header runs on into the bar' : BAR === 'blue' ? 'Water blue' : 'none, so Chrome\'s own colour'}). The Phone layout fits the height under it.</p>
+    <section class="ctx"><h2>Android: the Dashboard in a Chrome tab</h2><p>In Chrome's light theme, the address bar and the system bar above it take the page's theme-color (now:${BAR === 'page' ? 'the page colour, so the header runs on into the bar' : BAR === 'blue' ? 'Water blue' : 'none, so Chrome\'s own colour'}). In Chrome's dark theme a normal tab ignores theme-color, so the bar is always Chrome's own dark grey. The Phone layout fits the height under it.</p>
       <div class="row">${androidTab('light')}${androidTab('dark')}</div></section>
 
     <section class="ctx"><h2>Tab switcher and favicon</h2><p>Android's Chrome tab switcher shows the title and favicon; so does a browser tab, at 16 px.</p>
       <div class="row">${tabSwitcher('light')}${tabSwitcher('dark')}</div>
       <div class="row" style="margin-top:14px"><div>${deskTabs('light')}</div><div>${deskTabs('dark')}</div></div></section>
 
-    <section class="ctx"><h2>iPhone: opened full-screen from the Home Screen</h2><p>Status bar style "${STATUS}" (provisional look, being checked), with the Dynamic Island and the home indicator. The header keeps clear of the island; the tab bar keeps clear of the home indicator.</p>
+    <section class="ctx"><h2>iPhone: opened full-screen from the Home Screen</h2><p>Status bar: ${STATUS_LOOK[STATUS].label}. With the default style iOS draws the status bar as a band in the page's own colour, and the page starts below it; its text colour (dark on light, light on dark) is assumed. black-translucent is deprecated, and iOS 27 lays a blur over the top of the page. The tab bar runs on behind the home indicator, padded by the safe area.</p>
       <div class="row">${iphoneFrame('light', STATUS)}${iphoneFrame('dark', STATUS)}</div></section>
 
     <section class="ctx"><h2>Manifest</h2><p>What this variant ships. The manifest has no dark colours, so the page's theme-color meta tags carry light and dark.</p>
