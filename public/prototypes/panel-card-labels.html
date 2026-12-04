@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE · Labels on the Panel's Overview cards</title>
+<!--
+  PROTOTYPE: throwaway. Lives on branch prototype/panel-card-labels only; never merge.
+  Built on the review bundle (via prototype/phone-card-labels), so Nunito is self-hosted from fonts/ and it needs no internet.
+
+  Question (wayfinder ticket "Labels that don't fit the Panel's Overview cards", map "Dashboard UX redesign spec"):
+    How do the Panel's Overview cards fit their labels at 1024×600? The fix has to hold in both themes, with all Sensors
+    and with today's.
+
+  Measured on the decided Panel Overview before building this (headless Chrome, Nunito loaded): in tier 2 three lines are
+  at their limit, not one. "Huishoudaccu" (104 px) has 104 px light and 102 dark; "Vriezer" (55 px, the right half of a
+  pair, under the "›") has 54.5 light and 53.5 dark; "Zonnepanelen" (111 px) beside "120 W" has 111.3. With today's
+  Sensors "Nog geen sensor" sits beside the label and cuts "Zonnepanelen", "Walstroom", "Startaccu" and "Gas (LPG)".
+  Also: under the Alarm banner tier 2 shrinks to 164 px and its cards clip their bottom (3–10 px).
+
+  Plan: the decided Panel Overview ("IJsbeer", copied from prototype/area-screens), its cards built four ways,
+  switchable via ?variant=0|A|B|C (or the arrows / arrow keys).
+    0 Nu              : as decided, for comparison.
+    A Krapper         : the same look, with tighter spacing: cards 12 px at the sides instead of 16, the "›" tucked into its corner.
+    B Rijen           : tier 2 takes the Phone's decided rows, two by two; tier 2 takes the height it needs, tier 1 the rest.
+    C Drie op een rij : Gray water joins the Fresh water card in tier 1, so tier 2 is three cards as wide as tier 1's and tier 3's.
+  A, B and C also take the fixes every answer needs: the "›" room is reserved once; a one-line row with no Sensor yet
+  puts "Nog geen sensor" under its label (as on the Phone); and Vers water's tank starts under the "›" instead of
+  beside it ("Vers water" had 4 px to spare in the dark theme).
+  Not built: dropping the "›" on the Panel. It frees the labels under it, but "Zonnepanelen" beside "120 W" still has
+  1 px, so it needs A's spacing anyway and adds nothing to A.
+
+  Views: &view=sheet (default on a laptop) renders the Panel in every case, light and dark, at half size but measured at
+  full size, and says per frame what is cut, the tightest label and what is clipped. &view=panel shows one Panel at
+  full size (&theme=light|dark, &data=all|some|today, &sim=warn,stale). On the real Panel (a window up to 1100×720)
+  it goes full-screen.
+  &rows=fr (as decided: tier 1 and tier 2 split the height 1.5 : 1) or &rows=content (tier 2 and the strip take their
+  content's height, tier 1 the rest): the second stops the clipping under the Alarm banner.
+  Marks (prototype chrome, not part of the design): a cut label in dashed red, a tight one (under 6 px to spare) in
+  dotted amber, a clipped card with a red inner ring. "Mark" turns them off.
+
+  Stub data only: nothing is sent to Lars, and the controls are inert. Wording as in the spec's section 13 ("Gas").
+
+  Run: double-click this file, or serve public/ (e.g. `python -m http.server -d public 8161`) and open
+  /prototypes/panel-card-labels.html on the Panel or a laptop.
+
+  Verdict: A Krapper, with rows by content (both are now the defaults). The Panel keeps four tier-2 cards; its
+  Overview cards are 12 px at the sides and the "›" is tucked into its corner. Plus the three fixes every variant
+  took, and tier 2 and the strip take their content's height so no card clips under the Alarm banner. Measured in
+  every case and both themes: nothing cut, nothing clipped; the tightest label, "Vriezer", has 6–7 px to spare.
+  See the resolution comment on "Labels that don't fit the Panel's Overview cards".
+-->
+<link href="fonts/nunito.css" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: #b9bfc5; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button { font: inherit; color: inherit; }
+
+  /* ---------- prototype chrome (not part of the design) ---------- */
+  #info { padding: 10px 16px 0; font-size: 13px; color: #2b2f33; text-align: center; }
+  #info b { background: #111; color: #fff; padding: 1px 6px; border-radius: 4px; letter-spacing: .05em; }
+  #hyp { font-size: 14px; margin: 6px auto 0; max-width: 1150px; font-weight: 600; }
+  body:not(.ready) #stage { display: none; }
+  #stage { padding: 14px 16px 210px; }
+  #sheetWrap[hidden], .dev[hidden] { display: none; }
+  #sheetWrap { margin: 0 auto; }
+  #sheet { width: 1100px; transform-origin: 0 0; display: grid; grid-template-columns: repeat(2, 530px); gap: 10px 40px; justify-content: center; }
+  .shead { grid-column: 1 / -1; font: 700 13px system-ui, sans-serif; color: #2b2f33; text-transform: uppercase; letter-spacing: .08em; margin-top: 12px; }
+  .scell { display: flex; flex-direction: column; gap: 6px; }
+  .slabel, .devlabel { font: 600 12px system-ui, sans-serif; color: #2b2f33; min-height: 30px; }
+  .slabel .ok, .devlabel .ok { color: #17663f; font-weight: 700; } .slabel .bad, .devlabel .bad { color: #a3221a; font-weight: 700; }
+  .slabel .warn, .devlabel .warn { color: #8a5a00; font-weight: 700; }
+  .sbox { width: 512px; height: 300px; position: relative; box-shadow: 0 0 0 6px #1a1a1a, 0 8px 24px 6px rgba(0,0,0,.25); border-radius: 3px; overflow: hidden; }
+  .dev { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .holder { position: relative; margin: 12px; }
+  .frame { position: absolute; top: 0; left: 0; width: 1024px; height: 600px; overflow: hidden; transform-origin: 0 0;
+           background: var(--bg); color: var(--ink); font-family: var(--font); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .frame.one { border-radius: 4px; box-shadow: 0 0 0 12px #1a1a1a, 0 14px 40px 12px rgba(0,0,0,.3); }
+  body.mark .frame .cut { outline: 2px dashed #ff2d55 !important; outline-offset: 1px; background: rgba(255,45,85,.14); }
+  body.mark .frame .tight { outline: 2px dotted #e0a000 !important; outline-offset: 1px; }
+  body.mark .frame .clipc { box-shadow: inset 0 0 0 4px #ff2d55 !important; }
+  body.bleed { overflow: hidden; }
+  body.bleed #info, body.bleed .devlabel { display: none; }
+  body.bleed #stage { padding: 0; }
+  body.bleed .holder { margin: 0; }
+  body.bleed .frame.one { border-radius: 0; box-shadow: none; }
+
+  #bar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 100;
+         background: #111; color: #f2f2f2; border-radius: 14px; padding: 8px 10px; font: 13px system-ui, sans-serif;
+         box-shadow: 0 6px 24px rgba(0,0,0,.45); max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 7px; }
+  #bar .brow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #bar button { background: #2a2a2a; border: 1px solid #444; color: #f2f2f2; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  #bar .grp { display: inline-flex; gap: 0; }
+  #bar .grp.off { opacity: .35; pointer-events: none; }
+  #bar .grp button { border-radius: 0; margin-left: -1px; }
+  #bar .grp button:first-child { border-radius: 8px 0 0 8px; }
+  #bar .grp button:last-child { border-radius: 0 8px 8px 0; }
+  #bar .grp button.sel { background: #f2f2f2; color: #111; }
+  #vlabel { font-weight: 700; min-width: 170px; text-align: center; }
+  #bar label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+  #bar label.off { opacity: .35; pointer-events: none; }
+  #bar .bstate { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #bdbdbd; text-align: center; max-width: 1000px; }
+  #bar .sep { width: 1px; height: 22px; background: #444; }
+  #bar.collapsed .full { display: none; }
+  #bar.collapsed #vlabel { min-width: 0; }
+  body.bleed #bar { top: auto; bottom: 6px; left: 6px; right: auto; transform: none; opacity: .93; }
+
+  /* =====================================================================
+     "IJsbeer" tokens, Panel sizes (decided in "Visual direction"; copied from prototype/area-screens)
+     ===================================================================== */
+  .frame { --font: "Nunito", system-ui, sans-serif; --lbl-size: 16px; --r: 22px; --gap: 12px; --pad: 14px;
+    --xl: 68px; --l: 44px; --m: 32px; --s: 20px; --rail-w: 140px; }
+  .frame[data-theme="light"] { --bg: #e6eef5; --surface: #fff; --surface2: #eef3f8; --line: #dae5ee; --ink: #12263a; --mute: #5a7085; --faint: #a7b8c7;
+    --on: #1f6ae0; --on-ink: #fff; --on-soft: #e2edfd; --caution: #f4a300; --caution-ink: #3a2700; --alarm: #dc2f2f; --alarm-ink: #fff; --ok: #1fa565;
+    --shadow: 0 1px 2px rgba(18,38,58,.06), 0 8px 22px rgba(18,38,58,.08); --cborder: 0;
+    --rail-bg: #fff; --rail-ink: #2c4359;
+    --a-water: #1f6ae0; --a-water-s: #e2edfd; --a-klimaat: #0e9a94; --a-klimaat-s: #dcf3f1; --a-energie: #6f52e6; --a-energie-s: #ebe6fd; }
+  .frame[data-theme="dark"] { --bg: #0d1722; --surface: #162332; --surface2: #1d2c3c; --line: #273a4d; --ink: #e8f1f9; --mute: #93a8bc; --faint: #4e6175;
+    --on: #5e9cff; --on-ink: #04122a; --on-soft: rgba(94,156,255,.16); --caution: #ffba3a; --caution-ink: #2b1c00; --alarm: #ff5b5b; --alarm-ink: #1a0000; --ok: #2f9e6c;
+    --shadow: none; --cborder: 1px solid var(--line);
+    --rail-bg: #111d2a; --rail-ink: #c9d7e4;
+    --a-water: #5e9cff; --a-water-s: rgba(94,156,255,.16); --a-klimaat: #2cc7bf; --a-klimaat-s: rgba(44,199,191,.15); --a-energie: #9d88ff; --a-energie-s: rgba(157,136,255,.16); }
+  .frame [data-area="water"]   { --area: var(--a-water);   --area-s: var(--a-water-s); }
+  .frame [data-area="klimaat"] { --area: var(--a-klimaat); --area-s: var(--a-klimaat-s); }
+  .frame [data-area="energie"] { --area: var(--a-energie); --area-s: var(--a-energie-s); }
+
+  /* =====================================================================
+     Shared widgets, as decided (copied from prototype/area-screens)
+     ===================================================================== */
+  .ic { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .bear { fill: currentColor; display: block; flex: none; }
+  .card { background: var(--surface); border: var(--cborder); border-radius: var(--r); box-shadow: var(--shadow);
+          padding: 14px 16px; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+  .card.tap { cursor: pointer; }
+  .card.w-caution { outline: 3px solid var(--caution); }
+  .card.w-alarm { outline: 3px solid var(--alarm); }
+  .lbl { display: flex; align-items: center; gap: 7px; font-size: var(--lbl-size); font-weight: 700; color: var(--mute); line-height: 1.15; min-width: 0; }
+  .lbl .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lbl .ic { width: 34px; height: 34px; padding: 7px; border-radius: 50%; background: var(--area-s, var(--surface2)); color: var(--area, var(--ink)); }
+  .val { font-family: var(--font); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; letter-spacing: -.01em; }
+  .unit { font-size: .55em; margin-left: .04em; color: var(--mute); letter-spacing: 0; }
+  .age { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: var(--mute); font-weight: 600; }
+  .age .ic { width: 15px; height: 15px; }
+  .extra { font-size: 14px; color: var(--mute); font-weight: 600; }
+  .nosensor { color: var(--faint); font-size: 15px; font-weight: 700; }
+  .card.planned { background: transparent; border: 2px dashed var(--faint); box-shadow: none; }
+  .dim .val, .dim .lvl, .dim .extra { opacity: .4; }
+  .dimw { opacity: .45; }
+
+  .go { position: absolute; top: 10px; right: 9px; width: 24px; height: 24px; border-radius: 50%; background: var(--surface2); display: flex; align-items: center; justify-content: center; color: var(--mute); }
+  .go .ic { width: 14px; height: 14px; stroke-width: 2.8; }
+  .strip .go { top: 50%; transform: translateY(-50%); }
+  /* As decided: room for the "›" beside the labels under it. On a one-line row with no Sensor yet the label sits
+     directly in the row, so the decided prototypes reserve that room twice (on the row and on its label). */
+  .card.tap > .rd > .lbl, .card.tap > .multi > .rd:last-child > .lbl, .card.tap > .rd.s { padding-right: 28px; }
+  .card.tap:has(.tank) { padding-right: 44px; }
+  .card.tap > .rd.tank > .lbl { padding-right: 0; }
+  .lcol { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .rd { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .rd .vline { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; row-gap: 4px; }
+  .rd.xl .val { font-size: var(--xl); } .rd.l .val { font-size: var(--l); } .rd.m .val { font-size: var(--m); } .rd.s .val { font-size: var(--s); }
+  .multi { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .multi .rd .val { font-size: calc(var(--m) * .72); }
+  .multi .lbl, .sub .lbl { letter-spacing: .03em; }
+  .multi .lbl .ic, .sub .lbl .ic { display: none; }
+  .sub { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; display: flex; flex-direction: column; gap: 6px; }
+  .rd.s { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+  .rd.s .vline { justify-content: flex-end; gap: 8px; flex-wrap: nowrap; flex: none; }
+  .rd.s .lbl .ic { width: 28px; height: 28px; padding: 6px; }
+
+  .lvl { position: relative; height: 14px; border-radius: 999px; background: var(--area-s, var(--surface2)); overflow: hidden; flex: none; }
+  .lvl i { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p) * 1%); background: var(--area, var(--on)); border-radius: inherit; }
+  .lvl.caution i { background: var(--caution) !important; }
+  .lvl.alarm i { background: var(--alarm) !important; }
+  .sub .lvl { height: 10px; }
+  .rd.tank { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto 1fr auto; column-gap: 16px; row-gap: 6px; align-items: end; }
+  .rd.tank .lbl { align-self: start; }
+  .rd.tank .lvl { grid-column: 2; grid-row: 1 / -1; width: 74px; height: auto; min-height: 120px; align-self: stretch; border-radius: 18px; box-shadow: inset 0 0 0 2px var(--area-s, var(--surface2)); }
+  .rd.tank .lvl i { top: auto; width: 100%; height: calc(var(--p) * 1%); border-radius: 0; }
+  .rd.tank .lvl i::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: rgba(255,255,255,.35); }
+
+  .ctl { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+  .ctl .head { display: flex; justify-content: space-between; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+  .ctl .head .lbl { flex: 1 0 auto; }
+  .word { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 16px; color: var(--mute); white-space: nowrap; }
+  .isOn .word { background: var(--on); color: var(--on-ink); padding: 3px 13px; border-radius: 999px; }
+  .segs { display: flex; flex: 1; min-height: 0; background: var(--surface2); border-radius: 999px; padding: 5px; gap: 4px; }
+  .card.isOn .segs { background: var(--surface); }
+  .seg { flex: 1; min-height: 84px; border: 0; background: transparent; border-radius: 25px; font-family: var(--font); font-weight: 800; font-size: 28px; color: var(--mute); }
+  .home .ctl .segs { max-height: 150px; border-radius: 30px; }
+  .seg.sel { color: var(--ink); background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.14), 0 4px 10px rgba(0,0,0,.07); }
+  .card.isOn .seg.sel:not(.on) { background: var(--surface2); }
+  .seg.sel.on { background: var(--on); color: var(--on-ink); }
+  .card.isOn { background: var(--on-soft); }
+
+  .wmark { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; font-size: 15px; font-weight: 700; min-width: 0; flex: none; line-height: 1.2; }
+  .card > .wmark { margin-top: auto; }
+  .wtag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 7px; border-radius: 999px; font-size: 14px; font-weight: 800; flex: none; }
+  .wtag .ic { width: 15px; height: 15px; stroke-width: 2.4; }
+  .wmark.caution .wtag { background: var(--caution); color: var(--caution-ink); }
+  .wmark.alarm .wtag { background: var(--alarm); color: var(--alarm-ink); }
+
+  .banner { flex: none; display: flex; align-items: center; gap: 12px; padding: 9px 14px; font-weight: 700; font-size: 16px; z-index: 3; min-height: 50px; border-radius: 16px; margin: 12px 14px 0; }
+  .banner .ic { width: 22px; height: 22px; }
+  .banner .bt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .banner .more { font-weight: 800; margin-left: 10px; }
+  .banner.alarm { background: var(--alarm); color: var(--alarm-ink); }
+  .banner button { margin-left: auto; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid currentColor; background: transparent; font-weight: 800; flex: none; font-family: var(--font); }
+  .cdot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); opacity: .85; display: inline-block; flex: none; }
+
+  /* Panel shell: rail + main */
+  .A-p { position: absolute; inset: 0; display: flex; }
+  .rail { width: var(--rail-w); flex: none; background: var(--rail-bg); color: var(--rail-ink); display: flex; flex-direction: column; padding: 14px 12px; gap: 4px; border-right: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--ink); font-weight: 900; font-size: 22px; }
+  .brand .bear { width: 46px; }
+  .rclock { text-align: center; margin: 6px 0 8px; color: var(--ink); }
+  .rclock .time { font-weight: 800; font-size: 34px; font-variant-numeric: tabular-nums; line-height: 1; }
+  .rclock .date { font-size: 13px; opacity: .7; margin-top: 5px; font-weight: 600; }
+  .railitem { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: transparent; border: 0; text-align: center;
+              padding: 6px; border-radius: 18px; font-size: 15px; font-weight: 700; min-height: 74px; font-family: var(--font); color: var(--mute); }
+  .railitem .ic { width: 46px; height: 46px; padding: 11px; border-radius: 50%; background: var(--area-s, var(--surface2)); color: var(--area, var(--ink)); }
+  .railitem.sel { color: var(--ink); }
+  .railitem.sel .ic { background: var(--area, var(--ink)); color: var(--surface); }
+  .adot { position: absolute; width: 15px; height: 15px; border-radius: 50%; border: 2px solid var(--rail-bg); top: 6px; left: 50%; margin-left: 12px; }
+  .adot.caution { background: var(--caution); } .adot.alarm { background: var(--alarm); }
+  .rail .foot { margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 14px; }
+  .gear { width: 48px; height: 48px; padding: 11px; border-radius: 50%; color: var(--mute); }
+  .A-p main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .home { flex: 1; min-height: 0; display: grid; grid-template-rows: 1.5fr 1fr auto; gap: var(--gap); padding: var(--pad); }
+  .frame.rows-content .home { grid-template-rows: minmax(0, 1fr) auto auto; }
+  .row3 { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--gap); min-height: 0; }
+  .row4 { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--gap); min-height: 0; }
+  .home .card { justify-content: center; }
+  .home .ctlcard { justify-content: stretch; }
+  .strip .card { padding-top: 10px; padding-bottom: 10px; }
+
+  /* =====================================================================
+     A, B and C (.fx): Vers water's tank starts under the "›" instead of beside it, so the card needs no
+     44 px column for the "›" and "Vers water" gets 28 px. (The other two fixes, the "›" room reserved once and
+     "Nog geen sensor" under a one-line row's label, are in the markup.)
+     ===================================================================== */
+  .frame.fx .card.tap:has(.tank) { padding-right: 16px; }
+  .frame.fx .rd.tank .lvl { margin-top: 26px; }
+
+  /* =====================================================================
+     A · Krapper: the same look, tighter. Cards 12 px at the sides; the "›" tucked into its corner,
+     so a label under it reserves 24 px instead of 28.
+     ===================================================================== */
+  .frame.v-A .home .card, .frame.v-A.fx .card.tap:has(.tank) { padding-left: 12px; padding-right: 12px; }
+  .frame.v-A .go { top: 8px; right: 6px; }
+  .frame.v-A .strip .go { top: 50%; }
+  .frame.v-A .card.tap > .rd > .lbl, .frame.v-A .card.tap > .multi > .rd:last-child > .lbl, .frame.v-A .card.tap > .rd.s { padding-right: 24px; }
+  .frame.v-A .card.tap > .rd.tank > .lbl { padding-right: 0; }
+  .frame.v-A .rd.tank .lvl { margin-top: 24px; }
+
+  /* =====================================================================
+     B · Rijen: tier 2 as the Phone's rows (decided in "Labels that don't fit a Phone's half-width cards"),
+     two by two. Tier 2 takes its content's height and tier 1 the rest, whatever the Rows setting.
+     ===================================================================== */
+  .frame.v-B .home { grid-template-rows: minmax(0, 1fr) auto auto; }
+  .rows2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+  .badge { width: 34px; height: 34px; padding: 7px; border-radius: 50%; background: var(--area-s, var(--surface2)); color: var(--area, var(--ink)); }
+  .rowc { gap: 8px; padding-top: 12px; padding-bottom: 12px; }
+  .rline { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .rmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .rline > .val { font-size: var(--m); }
+  .rpair { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .rpair .cell { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .rpair .cell + .cell { border-left: 1px solid var(--line); padding-left: 12px; }
+  .rpair .val { font-size: calc(var(--m) * .85); }
+  .rpair .lbl { letter-spacing: .03em; }
+  .inl .go { position: static; flex: none; transform: none; }
+
+  /* =====================================================================
+     C · Drie op een rij: Gray water sits under Fresh water in tier 1; tier 2 is three cards
+     ===================================================================== */
+</style>
+</head>
+<body class="mark">
+
+<div id="info"><b>PROTOTYPE</b> &nbsp;Labels on the Panel's Overview cards · the Panel Overview at 1024×600, built four ways · stub data, nothing is sent to Lars
+  <div id="hyp"></div>
+</div>
+
+<div id="stage">
+  <div id="sheetWrap"><div id="sheet"></div></div>
+  <div class="dev" id="panelWrap" hidden>
+    <div class="devlabel" id="panelLabel"></div>
+    <div class="holder" id="panelHolder"><div class="frame one" id="panelFrame"></div></div>
+  </div>
+</div>
+
+<div id="bar">
+  <div class="brow">
+    <button id="prev" title="Previous variant (←)">◀</button>
+    <span id="vlabel"></span>
+    <button id="next" title="Next variant (→)">▶</button>
+    <span class="full sep"></span>
+    <span class="full grp"><button data-view="sheet">Every case</button><button data-view="panel">One Panel</button></span>
+    <button id="tog" title="Collapse / expand">–</button>
+  </div>
+  <div class="brow full">
+    <span class="grp" id="tgrp"><button data-theme="light">Light</button><button data-theme="dark">Dark</button></span>
+    <span class="grp" id="dgrp"><button data-data="all">All sensors (future)</button><button data-data="some">Some</button><button data-data="today">Today's sensors</button></span>
+    <span class="grp"><button data-rows="fr" title="As decided: tier 1 and tier 2 split the height 1.5 : 1">Rows 1.5 : 1</button><button data-rows="content" title="Tier 2 and the strip take their content's height; tier 1 the rest">Rows by content</button></span>
+  </div>
+  <div class="brow full">
+    <label class="simc"><input type="checkbox" data-sim="warn"> Warnings (Alarm on Grijs water and Vriezer, Let op on Huishoudaccu)</label>
+    <label class="simc"><input type="checkbox" data-sim="stale"> Stale (Grijs water, Buiten)</label>
+    <label><input type="checkbox" id="mark" checked> Mark</label>
+  </div>
+  <div class="full bstate" id="bstate"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+/* ---------------- icons (24×24 line set, from the visual-direction prototype) ---------------- */
+const IC = {
+  home: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  water: '<path d="M12 3.5s-6 6.6-6 11a6 6 0 0 0 12 0c0-4.4-6-11-6-11z"/>',
+  gray: '<path d="M12 3.5s-6 6.6-6 11a6 6 0 0 0 12 0c0-4.4-6-11-6-11z"/><path d="M8 15.5h8"/>',
+  klimaat: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/>',
+  energie: '<path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/>',
+  tap: '<path d="M3.5 10h7.5a4 4 0 0 1 4 4v1.5"/><path d="M3.5 7v6"/><path d="M8 10V6.5"/><path d="M5.5 6.5h5"/><path d="M15 19.2v.3"/>',
+  flame: '<path d="M12 3c.5 3 4.5 5 4.5 10a4.5 4.5 0 0 1-9 0c0-2.4 1.2-3.8 2.3-4.8.1 1.8.9 2.9 2 3.3-.6-3 .2-5.8.2-8.5z"/>',
+  house: '<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/>',
+  tree: '<path d="M12 3 6.5 11h3L6 16.5h12L14.5 11h3z"/><path d="M12 16.5V21"/>',
+  fridge: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12M9 6v1.5M9 13v2.5"/>',
+  snow: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><path d="M9.5 4.5 12 6l2.5-1.5M9.5 19.5 12 18l2.5 1.5"/>',
+  battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.5v3M6.5 10v4M9.5 10v4"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+  plug: '<path d="M9 3v5M15 3v5"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v4"/>',
+  car: '<rect x="3" y="8" width="18" height="12" rx="1.5"/><path d="M6.5 8V6h3v2M14.5 8V6h3v2M6.5 14h3M14.5 14h3M16 12.5v3"/>',
+  gas: '<rect x="6.5" y="6" width="11" height="15" rx="3"/><path d="M9.5 6V3.5h5V6M6.5 11h11"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  alert: '<path d="M12 4 2.8 20h18.4z"/><path d="M12 10v4.5M12 17.3v.2"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/><circle cx="12" cy="12" r="6.3"/>',
+};
+const ic = (k, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
+const GO = `<span class="go">${ic('chev')}</span>`;
+// The polar bear from src/assets/polarbear.svg
+const BEAR = `<svg class="bear" viewBox="0 225 1000 565" aria-hidden="true"><g transform="translate(0,511) scale(0.1,-0.1)"><path d="M7068.1,2778.1c-378.1-49.1-780.7-141-1334.6-306.6c-173.7-53.1-390.4-112.4-480.3-132.8c-255.5-61.3-795-128.8-1042.3-128.8c-210.5-2.1-235,2-376.1,63.3c-157.4,69.5-296.3,83.8-400.6,45c-30.7-12.3-120.6-67.4-200.3-124.7c-81.7-55.2-394.5-253.4-699-439.4c-302.5-186-619.3-392.4-705.1-459.8c-83.8-65.4-314.7-216.6-510.9-335.2C996,767,938.8,724.1,740.6,523.8C521.9,303.1,519.8,301,515.8,200.9c-2-92-14.3-118.5-181.9-337.2C68.2-491.9,49.8-547.1,174.4-612.5c175.8-92,224.8-112.4,306.6-124.7c112.4-16.3,318.8,30.7,439.4,102.2c57.2,32.7,167.6,61.3,347.4,89.9c147.2,24.5,312.7,53.2,367.9,63.4c57.2,10.2,139,24.5,183.9,30.7c145.1,22.5,445.5,124.7,619.3,212.5c169.6,85.8,206.4,89.9,353.6,51.1c20.4-6.1,55.2-73.6,89.9-177.8c55.2-159.4,57.2-192.1,67.4-627.5c8.2-402.6-12.3-803.2-49.1-1003.5c-6.1-34.7-53.1-83.8-139-147.1l-130.8-96.1h-198.3c-108.3,0-216.6-10.2-241.2-22.5c-63.4-32.7-177.8-145.1-177.8-173.7c0-30.7,124.7-89.9,188-89.9c26.6,0,67.4-14.3,89.9-30.7c32.7-24.5,139-28.6,600.9-30.7c308.6,0,574.3,8.2,590.7,18.4c18.4,12.3,24.5,36.8,14.3,73.6c-20.4,77.7,16.3,155.3,98.1,208.5c38.8,24.5,155.3,116.5,257.5,202.3c249.3,210.5,275.9,265.7,259.6,549.8c-12.3,198.3-10.2,212.5,77.7,527.3c128.8,449.6,165.6,537.5,243.2,596.8c96.1,73.6,175.8,63.3,400.6-47c155.3-77.7,200.3-110.4,235-171.7c22.5-40.9,100.1-147.2,171.7-235c143.1-175.8,194.2-273.9,224.8-447.6c45-235,159.4-394.5,374-506.9c196.2-106.3,275.9-183.9,290.2-286.1c12.2-75.6,6.1-102.2-36.8-163.5c-53.1-77.7-85.8-190.1-65.4-212.5c24.5-22.5,369.9-12.3,459.9,14.3c49,14.3,118.5,53.1,151.2,85.8l61.3,61.3l-10.2,447.6c-10.2,492.5-14.3,513-141,539.6c-83.8,16.4-94,59.3-40.9,204.4c40.9,110.4,59.3,265.7,83.8,672.4c0,32.7,194.2,134.9,275.9,149.2c83.8,12.3,100.2,4.1,308.6-132.9c120.6-79.7,398.5-235,617.2-343.3c284.1-141,427.2-224.8,502.8-292.3l104.2-98.1l6.1-165.6l8.2-165.5l-134.9-130.8c-124.7-118.5-134.9-134.9-134.9-212.5c0-73.6,6.1-85.8,42.9-85.8c22.5,0,61.3-10.2,83.8-22.5c57.2-30.7,239.1,26.6,304.5,96.1c26.6,28.6,69.5,49.1,102.2,49.1c30.7,0,104.2,32.7,163.5,71.5c59.3,40.9,118.6,69.5,134.9,63.3c30.7-12.2,34.8-128.8,8.2-200.3c-14.3-40.9-40.9-51.1-173.7-71.5c-198.2-32.7-263.6-67.4-329-175.8c-67.4-118.5-67.4-173.7,6.1-190.1c30.7-6.1,67.4-16.3,83.8-20.4c16.3-6.1,65.4,4.1,112.4,20.4c151.2,51.1,275.9,73.6,412.8,73.6h134.9l143.1,139c173.7,165.5,459.9,519.1,502.8,617.2c18.4,45,24.5,110.4,20.4,181.9c-10.2,108.3-12.3,112.4-204.4,296.3c-226.8,214.6-208.5,161.5-233,717.4c-14.3,345.4,6.1,543.6,87.9,846.1c45,167.6,53.1,239.1,55.2,492.6c2,282-2.1,306.6-67.5,500.7c-79.7,239.1-200.3,492.5-290.2,605c-114.5,145.1-570.2,412.9-911.5,535.5c-235,85.8-449.6,116.5-770.5,114.4C7407.4,2804.7,7182.6,2792.4,7068.1,2778.1z"/></g></svg>`;
+
+/* ---------------- variants ---------------- */
+const VARS = {
+  '0': { name: 'Nu', hyp: '0 · Nu: the Panel Overview as decided, for comparison. A tier-2 card is a quarter of the width, 205 px. "Huishoudaccu" beside its badge and the "›", "Vriezer" under the "›" and "Zonnepanelen" beside "120 W" each have about their own width and not a pixel more; the dark theme\'s 1 px border cuts the first two. With today\'s Sensors, "Nog geen sensor" beside a label cuts it.' },
+  A: { name: 'Krapper', hyp: 'A · Krapper: the same look with tighter spacing. The Overview\'s cards are 12 px at the sides instead of 16, and the "›" sits closer to its corner, so a label under it gives up 24 px instead of 28. Every label in tier 2 gains about 8 px.' },
+  B: { name: 'Rijen', hyp: 'B · Rijen: tier 2 takes the Phone\'s decided rows, two by two: Grijs water and Binnen + Buiten, then Huishoudaccu + Zonnepanelen and Koelkast + Vriezer. Each row card is half the width (421 px): badge, label and its line on the left, the value on the right, the "›" at the end, the gauge under it. Tier 2 takes the height it needs and tier 1 gives it up. The same cards on both devices.' },
+  C: { name: 'Drie op een rij', hyp: 'C · Drie op een rij: Gray water moves up into the Fresh water card (a one-line row with its bar, like Zonnepanelen under the Huishoudaccu). Tier 2 becomes three cards, Binnen + Buiten · Huishoudaccu + Zonnepanelen · Koelkast + Vriezer, as wide as the cards above and below them (277 px). Badges and "›" stay as decided.' },
+};
+const COMMON = ' A, B and C also take the fixes every answer needs: the "›" room reserved once, "Nog geen sensor" under the label of a one-line row (as on the Phone), and Vers water\'s tank starting under the "›" instead of beside it.';
+const TIGHT = 6;   // px to spare under which a label counts as tight: a Pi's own font rendering can differ by a few px
+
+/* ---------------- stub data (wording as in the spec's section 13) ---------------- */
+// live: Lars publishes it today. 'some' adds Grijs water and the Huishoudaccu, as if the first planned Sensors went live.
+const R = {
+  fresh:   { label: 'Vers water',   kind: 'level', v: 62,    live: true,  area: 'water',   icon: 'water' },
+  gray:    { label: 'Grijs water',  kind: 'level', v: 35,    live: false, area: 'water',   icon: 'gray' },
+  indoor:  { label: 'Binnen',       kind: 'temp',  v: 19.5,  live: true,  area: 'klimaat', icon: 'house' },
+  outdoor: { label: 'Buiten',       kind: 'temp',  v: 8.2,   live: true,  area: 'klimaat', icon: 'tree' },
+  fridge:  { label: 'Koelkast',     kind: 'temp',  v: 4.1,   live: true,  area: 'klimaat', icon: 'fridge' },
+  freezer: { label: 'Vriezer',      kind: 'temp',  v: -17.8, live: true,  area: 'klimaat', icon: 'snow' },
+  leisure: { label: 'Huishoudaccu', kind: 'level', v: 78,    live: false, area: 'energie', icon: 'battery', extra: 'laden · +5,2 A' },
+  solar:   { label: 'Zonnepanelen', kind: 'watt',  v: 120,   live: false, area: 'energie', icon: 'sun' },
+  shore:   { label: 'Walstroom',    kind: 'watt',  v: 350,   live: false, area: 'energie', icon: 'plug', extra: 'aangesloten' },
+  starter: { label: 'Startaccu',    kind: 'volt',  v: 12.6,  live: false, area: 'energie', icon: 'car' },
+  gas:     { label: 'Gas',          kind: 'level', v: 60,    live: false, area: 'energie', icon: 'gas' },
+};
+const SOME = ['gray', 'leisure'];
+const WARN = { gray: [92, 'alarm', 'Grijs water bijna vol'], freezer: [-4, 'alarm', 'Vriezer ontdooit'], leisure: [22, 'caution', 'Huishoudaccu raakt leeg'] };
+const STALE = { gray: '2 u geleden', outdoor: '3 u geleden' };
+const CTL = {
+  pump:   { label: 'Waterpomp', icon: 'tap',   opts: [['off', 'Uit'], ['on', 'Aan']], cur: 'off' },
+  boiler: { label: 'Boiler',    icon: 'flame', opts: [['off', 'Uit'], ['50', '50°'], ['70', '70°']], cur: '50' },
+};
+const LAB = { off: 'Uit', on: 'Aan', '50': '50°', '70': '70°' };
+// Every case the sheet renders, per theme
+const CASES = [
+  { data: 'all',   warn: false, stale: false, name: 'All Sensors' },
+  { data: 'some',  warn: false, stale: false, name: 'Some Sensors (Grijs water and Huishoudaccu live)' },
+  { data: 'today', warn: false, stale: false, name: "Today's Sensors" },
+  { data: 'all',   warn: 'one', stale: false, name: 'All Sensors, one Alarm (Vriezer) and its banner' },
+  { data: 'all',   warn: true,  stale: true,  name: 'All Sensors, with three Warnings, the Alarm banner and Stale ages' },
+];
+
+/* ---------------- state ---------------- */
+const params = new URLSearchParams(location.search);
+const pick = (k, ok, dflt) => ok.includes(params.get(k)) ? params.get(k) : dflt;
+const realPanel = () => innerWidth > 600 && innerWidth <= 1100 && innerHeight <= 720;
+const S = {
+  v: pick('variant', Object.keys(VARS), 'A'),
+  view: pick('view', ['sheet', 'panel'], realPanel() ? 'panel' : 'sheet'),
+  theme: pick('theme', ['light', 'dark'], 'light'),
+  data: pick('data', ['all', 'some', 'today'], 'all'),
+  rows: pick('rows', ['fr', 'content'], 'content'),
+  sim: { warn: false, stale: false },
+  collapsed: false, results: [],
+};
+(params.get('sim') || '').split(',').forEach(k => { if (k in S.sim) S.sim[k] = true; });
+let X = null;   // the case being rendered: { v, data, warn, stale }
+
+/* ---------------- helpers ---------------- */
+const dec = (v, n = 1) => v.toFixed(n).replace('.', ',').replace('-', '−');
+const fixed = () => X.v !== '0';
+const isPlanned = id => !R[id].live && (X.data === 'today' || (X.data === 'some' && !SOME.includes(id)));
+function view(id) {
+  const r = R[id];
+  if (isPlanned(id)) return { id, r, planned: true };
+  const w = X.warn && (X.warn !== 'one' || id === 'freezer') && WARN[id], stale = !!(X.stale && STALE[id]);
+  return { id, r, v: w ? w[0] : r.v, stale, age: stale ? STALE[id] : '', warn: w ? { level: w[1], text: w[2] } : null };
+}
+const loudFirst = (a, b) => (b.warn.level === 'alarm') - (a.warn.level === 'alarm');
+function bigVal(vm) {
+  const v = vm.v, k = vm.r.kind;
+  if (k === 'level') return `${Math.round(v)}<span class="unit">%</span>`;
+  if (k === 'temp') return `${dec(v)}°`;
+  if (k === 'watt') return `${Math.round(v)}<span class="unit"> W</span>`;
+  return `${dec(v)}<span class="unit"> V</span>`;
+}
+const gauge = vm => vm.r.kind === 'level' && !vm.planned ? `<div class="lvl ${vm.warn ? vm.warn.level : ''}" style="--p:${Math.max(0, Math.min(100, vm.v))}"><i></i></div>` : '';
+const ageHtml = vm => vm.age ? `<span class="age">${ic('clock')}${vm.age}</span>` : '';
+const wmark = (w, dim) => `<div class="wmark ${w.level} ${dim ? 'dimw' : ''}"><span class="wtag">${ic('alert')}${w.level === 'alarm' ? 'Alarm' : 'Let op'}</span><span class="wt">${w.text}</span></div>`;
+
+// One Reading, as decided. o.bar adds the gauge under a one-line row (Gray water in C).
+function rdInner(id, size, o = {}) {
+  const vm = view(id), r = vm.r;
+  const lbl = `<div class="lbl">${ic(r.icon)}<span class="t">${r.label}</span></div>`;
+  const extra = r.extra ? `<div class="extra">${r.extra}</div>` : '';
+  if (size === 's') {
+    if (vm.planned) return fixed()
+      ? `<div class="rd s"><div class="lcol">${lbl}<div class="nosensor">Nog geen sensor</div></div></div>`   // under the label
+      : `<div class="rd s">${lbl}<div class="nosensor">Nog geen sensor</div></div>`;                           // as decided: beside it
+    return `<div class="rd s${vm.stale ? ' dim' : ''}"><div class="lcol">${lbl}${extra}</div><div class="vline">${ageHtml(vm)}<span class="val">${bigVal(vm)}</span></div></div>${o.bar ? gauge(vm) : ''}`;
+  }
+  if (vm.planned) return `<div class="rd ${size}">${lbl}<div class="nosensor">Nog geen sensor</div></div>`;
+  const g = gauge(vm), tank = g && size === 'xl' ? ' tank' : '';
+  return `<div class="rd ${size}${tank}${vm.stale ? ' dim' : ''}">${lbl}<div class="vline"><span class="val">${bigVal(vm)}</span>${ageHtml(vm)}</div>${g}${extra}</div>`;
+}
+// A card carries the loudest Warning of its Readings, and is dashed when none of them has a Sensor yet.
+// A card with cls "inl" places its "›" in its own markup.
+function card(ids, inner, area, cls = '') {
+  const vms = ids.map(view);
+  const w = vms.filter(v => v.warn).sort(loudFirst)[0];
+  const planned = vms.every(v => v.planned);
+  return `<div class="card tap ${cls}${planned ? ' planned' : ''}${w ? ' w-' + w.warn.level : ''}" data-area="${area}">${cls.includes('inl') ? '' : GO}${inner}${w ? wmark(w.warn, w.stale) : ''}</div>`;
+}
+// B: tier 2 as the Phone's rows (copied from prototype/phone-card-labels, variant B)
+const T2 = [
+  { ids: ['gray'],              icon: 'gray',    area: 'water' },
+  { ids: ['indoor', 'outdoor'], icon: 'house',   area: 'klimaat' },
+  { ids: ['leisure'], sub: 'solar', icon: 'battery', area: 'energie' },
+  { ids: ['fridge', 'freezer'], icon: 'fridge',  area: 'klimaat' },
+];
+function tier2Rows() {
+  return `<div class="t2 rows2">${T2.map(it => {
+    const B = ic(it.icon, 'badge'), all = [...it.ids, ...(it.sub ? [it.sub] : [])];
+    if (it.ids.length > 1) {
+      const cells = it.ids.map(id => {
+        const vm = view(id);
+        return `<div class="cell${vm.stale ? ' dim' : ''}"><div class="lbl"><span class="t">${vm.r.label}</span></div>${vm.planned ? '<div class="nosensor">Nog geen sensor</div>' : `<span class="val">${bigVal(vm)}</span>${ageHtml(vm)}`}</div>`;
+      }).join('');
+      return card(all, `<div class="rline">${B}<div class="rpair">${cells}</div>${GO}</div>`, it.area, 'inl rowc');
+    }
+    const vm = view(it.ids[0]), r = vm.r;
+    const main = `<div class="rmain"><div class="lbl"><span class="t">${r.label}</span></div>${vm.planned ? '<div class="nosensor">Nog geen sensor</div>' : (r.extra ? `<div class="extra">${r.extra}</div>` : '') + ageHtml(vm)}</div>`;
+    const right = vm.planned ? '' : `<span class="val">${bigVal(vm)}</span>`;
+    const sub = it.sub ? `<div class="sub">${rdInner(it.sub, 's')}</div>` : '';
+    return card(all, `<div class="rline${vm.stale ? ' dim' : ''}">${B}${main}${right}${GO}</div>${gauge(vm)}${sub}`, it.area, 'inl rowc');
+  }).join('')}</div>`;
+}
+const rcard = (ids, size) => { ids = [].concat(ids); return card(ids, ids.length > 1 ? `<div class="multi">${ids.map(id => rdInner(id, size)).join('')}</div>` : rdInner(ids[0], size), R[ids[0]].area); };
+const accuCard = () => card(['leisure'], rdInner('leisure', 'm') + `<div class="sub">${rdInner('solar', 's')}</div>`, 'energie');
+const waterCard = () => card(['fresh', 'gray'], rdInner('fresh', 'xl') + `<div class="sub">${rdInner('gray', 's', { bar: true })}</div>`, 'water');
+function ctl(dev) {
+  const c = CTL[dev].cur, isOn = c !== 'off';
+  const segs = CTL[dev].opts.map(([v, l]) => `<button class="seg${v === c ? ' sel' : ''}${v === c && v !== 'off' ? ' on' : ''}" tabindex="-1">${l}</button>`).join('');
+  return `<div class="card ctlcard${isOn ? ' isOn' : ''}" data-area="water"><div class="ctl xl"><div class="head"><div class="lbl">${ic(CTL[dev].icon)}<span class="t">${CTL[dev].label}</span></div><span class="word">${LAB[c]}</span></div><div class="segs">${segs}</div></div></div>`;
+}
+
+/* ---------------- the Panel ---------------- */
+const TABS = [['home', 'Overzicht'], ['water', 'Water'], ['klimaat', 'Klimaat'], ['energie', 'Energie']];
+function areaWarn(area) {
+  const ws = Object.keys(R).filter(id => R[id].area === area).map(view).filter(v => v.warn).sort(loudFirst);
+  return ws[0] ? ws[0].warn : null;
+}
+function rail() {
+  return `<nav class="rail"><div class="brand">${BEAR}<span>Lars</span></div>
+    <div class="rclock"><div class="time">09:05</div><div class="date">vr 4 dec</div></div>
+    ${TABS.map(([k, l]) => { const w = k === 'home' ? null : areaWarn(k);
+      return `<button class="railitem ${k === 'home' ? 'sel' : ''}" data-area="${k}" tabindex="-1">${ic(k)}<span>${l}</span>${w ? `<i class="adot ${w.level}"></i>` : ''}</button>`; }).join('')}
+    <div class="foot"><span class="cdot" title="Verbinding met Lars"></span>${ic('gear', 'gear')}</div></nav>`;
+}
+function banner() {
+  const al = ['freezer', 'gray'].map(view).filter(v => v.warn && v.warn.level === 'alarm');
+  if (!al.length) return '';
+  return `<div class="banner alarm">${ic('alert')}<span class="bt">Alarm · ${al[0].warn.text} · ${dec(al[0].v)}°${al.length > 1 ? `<span class="more">+${al.length - 1}</span>` : ''}</span><button tabindex="-1">Verbergen</button></div>`;
+}
+function home() {
+  const t1 = `<div class="row3 t1">${ctl('pump')}${X.v === 'C' ? waterCard() : rcard('fresh', 'xl')}${ctl('boiler')}</div>`;
+  const t2 = X.v === 'C'
+    ? `<div class="row3 t2">${rcard(['indoor', 'outdoor'], 'm')}${accuCard()}${rcard(['fridge', 'freezer'], 'm')}</div>`
+    : X.v === 'B' ? tier2Rows()
+    : `<div class="row4 t2">${rcard('gray', 'm')}${rcard(['indoor', 'outdoor'], 'm')}${accuCard()}${rcard(['fridge', 'freezer'], 'm')}</div>`;
+  const t3 = `<div class="row3 strip">${['shore', 'starter', 'gas'].map(id => rcard(id, 's')).join('')}</div>`;
+  return `<div class="home">${t1}${t2}${t3}</div>`;
+}
+const panelHtml = () => `<div class="A-p">${rail()}<main>${banner()}${home()}</main></div>`;
+function fill(frame, c, theme) {
+  X = { v: S.v, ...c };
+  frame.className = `frame ${frame.classList.contains('one') ? 'one ' : ''}v-${S.v}${S.v !== '0' ? ' fx' : ''} rows-${S.rows}`;
+  frame.dataset.theme = theme;
+  frame.innerHTML = panelHtml();
+}
+
+/* ---------------- measuring: what is cut, how much room is left, what is clipped ---------------- */
+function measure(frame) {
+  const k = frame.getBoundingClientRect().width / frame.offsetWidth || 1;
+  const W = el => el.getBoundingClientRect().width / k;
+  frame.querySelectorAll('.cut, .tight, .clipc').forEach(el => el.classList.remove('cut', 'tight', 'clipc'));
+  const labels = [];
+  frame.querySelectorAll('.home .lbl .t').forEach(t => {
+    const txt = t.textContent;
+    const m = t.cloneNode(true);
+    m.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;overflow:visible;width:auto;max-width:none;';
+    t.parentNode.appendChild(m);
+    const nat = W(m); m.remove();
+    const real = W(t);
+    t.textContent = txt + ' MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM';   // as long as it can get: the room it has
+    const room = W(t);
+    t.textContent = txt;
+    const cut = nat > real + 0.5;
+    const spare = cut ? real - nat : Math.max(room, real) - nat;
+    labels.push({ name: txt, spare, cut });
+    if (cut) t.classList.add('cut'); else if (spare < TIGHT) t.classList.add('tight');
+  });
+  const other = [];
+  frame.querySelectorAll('.home .nosensor, .home .extra, .home .wt, .home .val, .home .age, .banner .bt').forEach(el => {
+    if (el.scrollWidth > el.clientWidth + 1) { el.classList.add('cut'); other.push(el.textContent.trim()); }
+  });
+  const two = [...frame.querySelectorAll('.home .nosensor, .home .extra')].filter(el => el.offsetHeight > parseFloat(getComputedStyle(el).fontSize) * 1.9).map(el => el.textContent.trim());
+  // A card clips when its content reaches past its padding edge (cards centre their content, so it can go past the top too)
+  const clipped = [];
+  frame.querySelectorAll('.home .card').forEach(c => {
+    const r = c.getBoundingClientRect(), cs = getComputedStyle(c);
+    const top = r.top / k + parseFloat(cs.borderTopWidth), bot = r.bottom / k - parseFloat(cs.borderBottomWidth);
+    let lo = Infinity, hi = -Infinity;
+    [...c.children].filter(ch => !ch.classList.contains('go')).forEach(ch => { const q = ch.getBoundingClientRect(); lo = Math.min(lo, q.top / k); hi = Math.max(hi, q.bottom / k); });
+    const over = Math.max(0, top - lo) + Math.max(0, hi - bot);
+    if (over > 1) { c.classList.add('clipc'); clipped.push(`${c.querySelector('.lbl .t').textContent} ${Math.round(over)} px`); }
+  });
+  const cut = labels.filter(l => l.cut);
+  const tightest = labels.filter(l => !l.cut).sort((a, b) => a.spare - b.spare)[0];
+  const t2 = frame.querySelector('.t2');
+  return { theme: frame.dataset.theme, cut, other, two, clipped, tightest, h2: Math.round(t2.offsetHeight) };
+}
+const px = n => `${Math.round(n)} px`;
+function verdict(m) {
+  const parts = [];
+  parts.push(m.cut.length || m.other.length
+    ? `<span class="bad">✕ cut: ${[...m.cut.map(l => `${l.name} (${px(l.spare)})`), ...m.other].join(', ')}</span>`
+    : '<span class="ok">✓ nothing cut</span>');
+  if (m.tightest) parts.push(m.tightest.spare < TIGHT
+    ? `<span class="warn">tightest: ${m.tightest.name}, ${px(m.tightest.spare)} to spare</span>`
+    : `tightest: ${m.tightest.name}, ${px(m.tightest.spare)} to spare`);
+  parts.push(m.clipped.length ? `<span class="bad">clipped: ${m.clipped.join(', ')}</span>` : '<span class="ok">nothing clipped</span>');
+  if (m.two.length) parts.push(`on two lines: ${m.two.join(', ')}`);
+  parts.push(`tier 2: ${m.h2} px tall`);
+  return parts.join(' · ');
+}
+
+/* ---------------- render ---------------- */
+function render() {
+  if (S.view === 'sheet') {
+    $('#sheet').innerHTML = CASES.map((c, ci) => `<div class="shead">${c.name}</div>` + ['light', 'dark'].map(th =>
+      `<div class="scell"><div class="slabel" id="sl-${ci}-${th}"></div><div class="sbox"><div class="frame" id="sf-${ci}-${th}" style="transform:scale(.5)"></div></div></div>`).join('')).join('');
+    S.results = [];
+    CASES.forEach((c, ci) => ['light', 'dark'].forEach(th => {
+      const f = $(`#sf-${ci}-${th}`); fill(f, c, th);
+      const m = measure(f); m.case = c; S.results.push(m);
+      $(`#sl-${ci}-${th}`).innerHTML = `<b>${th === 'light' ? 'Light' : 'Dark'}</b> · ${verdict(m)}`;
+    }));
+    fitSheet();
+  } else {
+    const f = $('#panelFrame');
+    fill(f, { data: S.data, warn: S.sim.warn, stale: S.sim.stale }, S.theme);
+    const m = measure(f); S.results = [m];
+    $('#panelLabel').innerHTML = `<b>Panel · 1024×600 · ${S.theme}</b> · ${verdict(m)}`;
+  }
+  updateBar();
+}
+function fitSheet() {
+  const s = Math.min(1, (innerWidth - 32) / 1100), sh = $('#sheet');
+  sh.style.transform = `scale(${s})`;
+  Object.assign($('#sheetWrap').style, { width: 1100 * s + 'px', height: sh.offsetHeight * s + 'px' });
+}
+function layout() {
+  const bleed = S.view === 'panel' && realPanel();
+  document.body.classList.add('ready');
+  document.body.classList.toggle('bleed', bleed);
+  $('#sheetWrap').hidden = S.view !== 'sheet';
+  $('#panelWrap').hidden = S.view !== 'panel';
+  if (S.view === 'panel') {
+    const f = $('#panelFrame'), h = $('#panelHolder');
+    if (bleed) {
+      Object.assign(f.style, { width: innerWidth + 'px', height: innerHeight + 'px', transform: 'none' });
+      Object.assign(h.style, { width: innerWidth + 'px', height: innerHeight + 'px' });
+    } else {
+      const availH = innerHeight - $('#info').offsetHeight - $('#bar').offsetHeight - 90, availW = innerWidth - 60;
+      const s = Math.max(.4, Math.min(1, availW / 1024, availH / 600));
+      Object.assign(f.style, { width: '1024px', height: '600px', transform: `scale(${s})` });
+      Object.assign(h.style, { width: 1024 * s + 'px', height: 600 * s + 'px' });
+    }
+  }
+  render();
+}
+
+/* ---------------- prototype chrome ---------------- */
+function cycle(d) { const ks = Object.keys(VARS); S.v = ks[(ks.indexOf(S.v) + d + ks.length) % ks.length]; syncURL(); render(); }
+function syncURL() {
+  const p = new URLSearchParams(location.search);
+  Object.entries({ variant: S.v, view: S.view, theme: S.theme, data: S.data, rows: S.rows }).forEach(([k, v]) => p.set(k, v));
+  const sim = Object.keys(S.sim).filter(k => S.sim[k]).join(',');
+  sim ? p.set('sim', sim) : p.delete('sim');
+  try { history.replaceState(null, '', '?' + p); } catch (_) {}
+}
+function updateBar() {
+  $('#vlabel').textContent = S.collapsed ? S.v : `${S.v} · ${VARS[S.v].name}`;
+  $('#hyp').textContent = VARS[S.v].hyp + (S.v !== '0' ? COMMON : '');
+  $$('[data-view]').forEach(b => b.classList.toggle('sel', b.dataset.view === S.view));
+  $$('[data-theme]').forEach(b => b.classList.toggle('sel', b.dataset.theme === S.theme));
+  $$('[data-data]').forEach(b => b.classList.toggle('sel', b.dataset.data === S.data));
+  $$('[data-rows]').forEach(b => b.classList.toggle('sel', b.dataset.rows === S.rows));
+  $$('[data-sim]').forEach(i => i.checked = S.sim[i.dataset.sim]);
+  const sheet = S.view === 'sheet';
+  $('#tgrp').classList.toggle('off', sheet); $('#dgrp').classList.toggle('off', sheet);
+  $$('.simc').forEach(l => l.classList.toggle('off', sheet));
+  const cuts = S.results.reduce((n, m) => n + m.cut.length + m.other.length, 0);
+  const clips = S.results.reduce((n, m) => n + m.clipped.length, 0);
+  const tight = S.results.map(m => m.tightest).filter(Boolean).sort((a, b) => a.spare - b.spare)[0];
+  $('#bstate').textContent = `variant=${S.v} ${VARS[S.v].name} view=${S.view} rows=${S.rows}${sheet ? '' : ` theme=${S.theme} data=${S.data} sim=${Object.keys(S.sim).filter(k => S.sim[k]).join(',') || '-'}`}`
+    + ` | ${S.results.length} frame(s): ${cuts} cut, ${clips} clipped card(s), tightest ${tight ? `${tight.name} ${Math.round(tight.spare)} px` : '-'}`;
+  $('#bar').classList.toggle('collapsed', S.collapsed);
+  $('#tog').textContent = S.collapsed ? '+' : '–';
+}
+$('#prev').onclick = () => cycle(-1);
+$('#next').onclick = () => cycle(1);
+$('#tog').onclick = () => { S.collapsed = !S.collapsed; updateBar(); layout(); };
+$$('[data-view]').forEach(b => b.onclick = () => { S.view = b.dataset.view; syncURL(); layout(); });
+$$('[data-theme]').forEach(b => b.onclick = () => { S.theme = b.dataset.theme; syncURL(); render(); });
+$$('[data-data]').forEach(b => b.onclick = () => { S.data = b.dataset.data; syncURL(); render(); });
+$$('[data-rows]').forEach(b => b.onclick = () => { S.rows = b.dataset.rows; syncURL(); render(); });
+$$('[data-sim]').forEach(i => i.onchange = () => { S.sim[i.dataset.sim] = i.checked; syncURL(); render(); });
+$('#mark').onchange = e => document.body.classList.toggle('mark', e.target.checked);
+addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') cycle(-1);
+  if (e.key === 'ArrowRight') cycle(1);
+});
+addEventListener('resize', layout);
+
+if (realPanel()) S.collapsed = true;
+layout();
+// Measure again once Nunito is in: the fallback font has other widths.
+document.fonts && document.fonts.ready.then(() => render());
+</script>
+</body>
+</html>
