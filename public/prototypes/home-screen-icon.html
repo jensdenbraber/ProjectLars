@@ -13,6 +13,11 @@
   status-bar meta. Serve public/ from a laptop on the same Wi-Fi (`python -m http.server -d public 8000`), open
   http://<laptop-ip>:8000/prototypes/home-screen-icon.html on a Phone, tap "Open as the app", then add it to the Home Screen.
 
+  VERDICT (2026-12-04): variant B "Waterblauw", named "Lars" everywhere, title always "Lars"; theme-color the page colour
+  (#e6eef5 / #0d1722); the iPhone's status bar in the default style (a band in the page's colour); no startup image.
+  Checked on an Android Phone: the maskable icon fills the launcher's squircle, with Chrome's badge, named "Lars".
+  See https://github.com/jensdenbraber/ProjectLars/issues/156 for the resolution.
+
   Params: variant=A|B|C|D|E  bar=page|blue|none (theme-color)  status=default|black-translucent|black (iPhone)
           name=<label under the icon>  title=lars|screen  theme=system|light|dark (app view)  app=1 (app view)
           render=<variant>&px=<n> (icon only, used to export the PNGs)
