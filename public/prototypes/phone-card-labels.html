@@ -31,6 +31,11 @@
 
   Run: double-click this file, or serve public/ (e.g. `python -m http.server -d public 8159`) and open
   /prototypes/phone-card-labels.html on a Phone on the same Wi-Fi.
+
+  Verdict: B Rijen, as prototyped. On a Phone, tier 2 is one full-width row per card; the words stay; the Panel keeps
+  four cards in a row. Nothing is cut at 360, 384 or 430 px in either theme, with all Sensors or today's.
+  The Panel's Overview cuts labels too: "Labels that don't fit the Panel's Overview cards" decides that.
+  See the resolution comment on "Labels that don't fit a Phone's half-width cards".
 -->
 <link href="fonts/nunito.css" rel="stylesheet">
 <style>
@@ -347,7 +352,7 @@ const params = new URLSearchParams(location.search);
 const pick = (k, ok, dflt) => ok.includes(params.get(k)) ? params.get(k) : dflt;
 const realPhone = () => innerWidth <= 600;
 const S = {
-  v: pick('variant', Object.keys(VARS), 'A'),
+  v: pick('variant', Object.keys(VARS), 'B'),
   view: pick('view', ['sheet', 'phone'], realPhone() ? 'phone' : 'sheet'),
   w: +pick('w', ['360', '384', '430'], '384'),
   theme: pick('theme', ['light', 'dark', 'system'], realPhone() ? 'system' : 'light'),
