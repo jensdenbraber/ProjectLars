@@ -1,0 +1,58 @@
+name: Repo checks
+
+# Checks that hold for the whole repo, on every PR and dev push. No paths
+# filter: the line-ending and executable checks read every tracked file.
+
+on:
+  pull_request:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Bumped by hand, with the release's checksum: Dependabot doesn't see it.
+  ACTIONLINT_VERSION: 1.7.12
+  ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+
+jobs:
+  checks:
+    name: Repo checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: No CRLF line endings
+        run: |
+          crlf=$(git ls-files --eol | awk -F'\t' '$1 ~ /^i\/(crlf|mixed) / { print $2 }')
+          if [ -n "$crlf" ]; then
+            echo "::error::These files have CRLF line endings in git:"
+            echo "$crlf"
+            exit 1
+          fi
+
+      - name: Every shell script is executable in git
+        run: |
+          not_executable=$(git ls-files -s -- '*.sh' | awk -F'\t' '$1 !~ /^100755 / { print $2 }')
+          if [ -n "$not_executable" ]; then
+            echo "::error::These scripts aren't executable in git (git update-index --chmod=+x):"
+            echo "$not_executable"
+            exit 1
+          fi
+
+      - name: shellcheck
+        run: |
+          shellcheck --version
+          git ls-files -z -- '*.sh' | xargs -0 -r shellcheck
+
+      - name: actionlint
+        run: |
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${tarball}"
+          echo "${ACTIONLINT_SHA256}  ${tarball}" | sha256sum -c -
+          tar -xzf "$tarball" actionlint
+          ./actionlint -color

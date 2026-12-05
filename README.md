@@ -1,9 +1,16 @@
 # ProjectLars
 
-[![Lars Dashboard](https://github.com/jensdenbraber/ProjectLars/actions/workflows/dashboard.yml/badge.svg)](https://github.com/jensdenbraber/ProjectLars/actions/workflows/dashboard.yml)
-[![Lars Dashboard Development](https://github.com/jensdenbraber/ProjectLars/actions/workflows/dashboard.yml/badge.svg?branch=dev)](https://github.com/jensdenbraber/ProjectLars/actions/workflows/dashboard.yml)
+[![Lars Dashboard](https://github.com/jensdenbraber/ProjectLars/actions/workflows/todays-dashboard.yml/badge.svg)](https://github.com/jensdenbraber/ProjectLars/actions/workflows/todays-dashboard.yml)
+[![Lars Dashboard Development](https://github.com/jensdenbraber/ProjectLars/actions/workflows/todays-dashboard.yml/badge.svg?branch=dev)](https://github.com/jensdenbraber/ProjectLars/actions/workflows/todays-dashboard.yml)
 
-A dashboard for camper Lars.
+All the software for camper Lars, in one repo: the Dashboard, the programs on its Pi and the image they're built into, the firmware in its Sensors, and the MQTT contract between them. The words used are in [GLOSSARY.md](GLOSSARY.md), and the decisions in [docs/adr/](docs/adr/).
+
+## Folders
+
+- [`docs/`](docs/): the ADRs, and the docs for agents working in this repo.
+- [`src/`](src/) and [`public/`](public/): today's Dashboard, a Create React App, until the fresh Dashboard replaces it.
+
+Lars's secrets go in `secrets.env` at the root, a filled-in copy of [`secrets.example.env`](secrets.example.env) that's never committed.
 
 
 # Getting Started with Create React App
