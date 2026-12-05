@@ -1,6 +1,6 @@
-# Lars Dashboard
+# Lars
 
-The dashboard for camper Lars: shows the camper's state (tank levels, temperatures, power) and lets people in and around the camper control its appliances.
+The words used across the software for camper Lars: the Dashboard that shows the camper's state (tank levels, temperatures, power) and controls its appliances, the Pi and the programs it runs, the firmware in the Sensors, and the MQTT messages between them.
 
 ## Language
 

@@ -148,3 +148,9 @@ yarn-error.log*
 /.changelog
 .npm/
 dist
+
+# Lars's secrets: the filled-in copy of secrets.example.env and the Pi's
+# SSH host key pair beside it. Kept in the password manager, never in git.
+/secrets.env
+/ssh_host_ed25519_key
+/ssh_host_ed25519_key.pub
