@@ -1,0 +1,48 @@
+name: Protocol
+
+# protocol/'s checks: every schema in contract.json compiles, and every
+# fixture passes or fails as labelled. Runs on pi/ too, whose checks against
+# the contract arrive with its first PR.
+
+on:
+  pull_request:
+    paths:
+      - protocol/**
+      - pi/**
+      - .nvmrc
+      - .github/workflows/protocol.yml
+  push:
+    branches: [dev]
+    paths:
+      - protocol/**
+      - pi/**
+      - .nvmrc
+      - .github/workflows/protocol.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Contract and fixtures
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: protocol
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: protocol/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test
+        run: npm test

@@ -1,0 +1,1 @@
+{"version":"2.14.4","commit":"unknown","coordinator":{"ieee_address":"0x00124b0029b1a2c3","type":"zStack3x0","meta":{"revision":20230507}},"zigbee_herdsman":{"version":"11.3.0"},"log_level":"info","permit_join":false,"restart_required":false,"config":{"mqtt":{"base_topic":"camper/sensors"}}}
