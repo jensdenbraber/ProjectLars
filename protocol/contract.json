@@ -51,7 +51,7 @@
       }
     },
     "waterpump_command": {
-      "description": "A Command from the Dashboard (Panel or Phone) to put the water pump in a Position. Its topic and payload are today's, so the fresh Dashboard also drives today's scripts. Readers ignore unknown keys, such as the id today's Dashboard puts in the water pump's, and drop a retained Command.",
+      "description": "A Command from the Dashboard (Panel or Phone) to put the water pump in a Position. Its topic and payload are today's, so the fresh Dashboard also drives today's scripts. Readers ignore unknown keys, such as the id today's Dashboard puts in this one, and drop a retained Command.",
       "topic": "camper/actuators/waterpump/in",
       "parameters": {},
       "publisher": "dashboard",
@@ -81,7 +81,7 @@
       }
     },
     "boiler_command": {
-      "description": "A Command from the Dashboard (Panel or Phone) to put the boiler in a Position. Its topic and payload are today's, so the fresh Dashboard also drives today's scripts. Readers ignore unknown keys, such as the id today's Dashboard puts in the water pump's, and drop a retained Command.",
+      "description": "A Command from the Dashboard (Panel or Phone) to put the boiler in a Position. Its topic and payload are today's, so the fresh Dashboard also drives today's scripts. Readers ignore unknown keys and drop a retained Command.",
       "topic": "camper/actuators/boiler/in",
       "parameters": {},
       "publisher": "dashboard",
@@ -133,22 +133,6 @@
             "temperature": {
               "type": "number",
               "description": "The temperature, in °C."
-            },
-            "humidity": {
-              "type": "number",
-              "description": "The relative humidity, in %."
-            },
-            "battery": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 100,
-              "description": "The Sensor's battery, in %."
-            },
-            "linkquality": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 255,
-              "description": "The Zigbee link quality, from 0 to 255."
             }
           }
         }
@@ -176,22 +160,6 @@
             "temperature": {
               "type": "number",
               "description": "The temperature, in °C."
-            },
-            "humidity": {
-              "type": "number",
-              "description": "The relative humidity, in %."
-            },
-            "battery": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 100,
-              "description": "The Sensor's battery, in %."
-            },
-            "linkquality": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 255,
-              "description": "The Zigbee link quality, from 0 to 255."
             }
           }
         }
@@ -219,22 +187,6 @@
             "temperature": {
               "type": "number",
               "description": "The temperature, in °C."
-            },
-            "humidity": {
-              "type": "number",
-              "description": "The relative humidity, in %."
-            },
-            "battery": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 100,
-              "description": "The Sensor's battery, in %."
-            },
-            "linkquality": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 255,
-              "description": "The Zigbee link quality, from 0 to 255."
             }
           }
         }
@@ -262,22 +214,6 @@
             "temperature": {
               "type": "number",
               "description": "The temperature, in °C."
-            },
-            "humidity": {
-              "type": "number",
-              "description": "The relative humidity, in %."
-            },
-            "battery": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 100,
-              "description": "The Sensor's battery, in %."
-            },
-            "linkquality": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 255,
-              "description": "The Zigbee link quality, from 0 to 255."
             }
           }
         }
@@ -335,24 +271,6 @@
             "version": {
               "type": "string",
               "description": "Zigbee2MQTT's version, such as 2.14.4."
-            },
-            "permit_join": {
-              "type": "boolean",
-              "description": "Whether new Sensors may pair now."
-            },
-            "coordinator": {
-              "type": "object",
-              "description": "The Zigbee adapter.",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "description": "The adapter's kind, such as zStack3x0."
-                },
-                "ieee_address": {
-                  "type": "string",
-                  "description": "The adapter's IEEE address."
-                }
-              }
             }
           }
         }

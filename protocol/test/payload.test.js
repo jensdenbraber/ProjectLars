@@ -1,3 +1,4 @@
+// checkPayload: how a raw payload is judged against its message in contract.json.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkPayload } from '../payload.js';
