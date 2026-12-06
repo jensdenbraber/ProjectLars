@@ -10,3 +10,15 @@ updates:
         update-types:
           - minor
           - patch
+  # npm, for every folder with a package. /dashboard joins this entry.
+  - package-ecosystem: npm
+    directories:
+      - /protocol
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch

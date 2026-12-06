@@ -1,0 +1,362 @@
+{
+  "messages": {
+    "fresh_water_level": {
+      "description": "The Fresh water Sensor's level reading, every 5 seconds.",
+      "topic": "camper/sensors/watertanklevels/{mac}/out",
+      "parameters": {
+        "mac": {
+          "description": "The Sensor's Wi-Fi MAC address, lower-case hex bytes without leading zeros, as its firmware writes it.",
+          "pattern": "^([0-9a-f]{1,2}:){5}[0-9a-f]{1,2}$"
+        }
+      },
+      "publisher": "fresh_water_sensor",
+      "subscribers": [
+        "dashboard"
+      ],
+      "retained": true,
+      "qos": 0,
+      "network_writable": true,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "waterlevel"
+          ],
+          "properties": {
+            "waterlevel": {
+              "type": "integer",
+              "description": "The level as today's firmware maps it, in percent, with no range: it runs inverted and can go below 0. The planned fix (0 = empty, within 0-100) gets a new field."
+            }
+          }
+        }
+      }
+    },
+    "fresh_water_sensor_connected": {
+      "description": "The Fresh water Sensor announcing itself, each time it connects to the broker.",
+      "topic": "camper/sensors/watertanklevels",
+      "parameters": {},
+      "publisher": "fresh_water_sensor",
+      "subscribers": [],
+      "retained": true,
+      "qos": 0,
+      "network_writable": true,
+      "payload": {
+        "format": "text",
+        "schema": {
+          "type": "string",
+          "description": "connected, a space, and the Sensor's MAC address as in fresh_water_level's topic.",
+          "pattern": "^connected ([0-9a-f]{1,2}:){5}[0-9a-f]{1,2}$"
+        }
+      }
+    },
+    "waterpump_command": {
+      "description": "A Command from the Dashboard (Panel or Phone) to put the water pump in a Position. Its topic and payload are today's, so the fresh Dashboard also drives today's scripts. Readers ignore unknown keys, such as the id today's Dashboard puts in the water pump's, and drop a retained Command.",
+      "topic": "camper/actuators/waterpump/in",
+      "parameters": {},
+      "publisher": "dashboard",
+      "subscribers": [
+        "pin_service"
+      ],
+      "retained": false,
+      "qos": 0,
+      "network_writable": true,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "description": "The Position to put the water pump in.",
+              "enum": [
+                "off",
+                "on"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "boiler_command": {
+      "description": "A Command from the Dashboard (Panel or Phone) to put the boiler in a Position. Its topic and payload are today's, so the fresh Dashboard also drives today's scripts. Readers ignore unknown keys, such as the id today's Dashboard puts in the water pump's, and drop a retained Command.",
+      "topic": "camper/actuators/boiler/in",
+      "parameters": {},
+      "publisher": "dashboard",
+      "subscribers": [
+        "pin_service"
+      ],
+      "retained": false,
+      "qos": 0,
+      "network_writable": true,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "description": "The Position to put the boiler in.",
+              "enum": [
+                "off",
+                "50_degrees",
+                "70_degrees"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "freezer_temperature": {
+      "description": "The freezer's temperature Sensor's state, as Zigbee2MQTT publishes it under its device name vriezer. Zigbee2MQTT's base topic (camper/sensors) and its device names are assumed until the visit.",
+      "topic": "camper/sensors/vriezer",
+      "parameters": {},
+      "publisher": "zigbee2mqtt",
+      "subscribers": [
+        "dashboard"
+      ],
+      "retained": false,
+      "qos": 0,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "temperature"
+          ],
+          "properties": {
+            "temperature": {
+              "type": "number",
+              "description": "The temperature, in °C."
+            },
+            "humidity": {
+              "type": "number",
+              "description": "The relative humidity, in %."
+            },
+            "battery": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "The Sensor's battery, in %."
+            },
+            "linkquality": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "The Zigbee link quality, from 0 to 255."
+            }
+          }
+        }
+      }
+    },
+    "fridge_temperature": {
+      "description": "The fridge's temperature Sensor's state, as Zigbee2MQTT publishes it under its device name koelkast. Zigbee2MQTT's base topic (camper/sensors) and its device names are assumed until the visit.",
+      "topic": "camper/sensors/koelkast",
+      "parameters": {},
+      "publisher": "zigbee2mqtt",
+      "subscribers": [
+        "dashboard"
+      ],
+      "retained": false,
+      "qos": 0,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "temperature"
+          ],
+          "properties": {
+            "temperature": {
+              "type": "number",
+              "description": "The temperature, in °C."
+            },
+            "humidity": {
+              "type": "number",
+              "description": "The relative humidity, in %."
+            },
+            "battery": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "The Sensor's battery, in %."
+            },
+            "linkquality": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "The Zigbee link quality, from 0 to 255."
+            }
+          }
+        }
+      }
+    },
+    "indoor_temperature": {
+      "description": "The indoor temperature Sensor's state, as Zigbee2MQTT publishes it under its device name binnen. Zigbee2MQTT's base topic (camper/sensors) and its device names are assumed until the visit.",
+      "topic": "camper/sensors/binnen",
+      "parameters": {},
+      "publisher": "zigbee2mqtt",
+      "subscribers": [
+        "dashboard"
+      ],
+      "retained": false,
+      "qos": 0,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "temperature"
+          ],
+          "properties": {
+            "temperature": {
+              "type": "number",
+              "description": "The temperature, in °C."
+            },
+            "humidity": {
+              "type": "number",
+              "description": "The relative humidity, in %."
+            },
+            "battery": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "The Sensor's battery, in %."
+            },
+            "linkquality": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "The Zigbee link quality, from 0 to 255."
+            }
+          }
+        }
+      }
+    },
+    "outdoor_temperature": {
+      "description": "The outdoor temperature Sensor's state, as Zigbee2MQTT publishes it under its device name buiten. Zigbee2MQTT's base topic (camper/sensors) and its device names are assumed until the visit.",
+      "topic": "camper/sensors/buiten",
+      "parameters": {},
+      "publisher": "zigbee2mqtt",
+      "subscribers": [
+        "dashboard"
+      ],
+      "retained": false,
+      "qos": 0,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "temperature"
+          ],
+          "properties": {
+            "temperature": {
+              "type": "number",
+              "description": "The temperature, in °C."
+            },
+            "humidity": {
+              "type": "number",
+              "description": "The relative humidity, in %."
+            },
+            "battery": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "The Sensor's battery, in %."
+            },
+            "linkquality": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255,
+              "description": "The Zigbee link quality, from 0 to 255."
+            }
+          }
+        }
+      }
+    },
+    "zigbee2mqtt_bridge_state": {
+      "description": "Whether Zigbee2MQTT is running: online when it starts, and offline when it stops or as its last will. 2.x publishes JSON; 1.x's plain-text online and offline are dropped. Zigbee2MQTT's base topic (camper/sensors) and its device names are assumed until the visit.",
+      "topic": "camper/sensors/bridge/state",
+      "parameters": {},
+      "publisher": "zigbee2mqtt",
+      "subscribers": [
+        "dashboard"
+      ],
+      "retained": true,
+      "qos": 1,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "online",
+                "offline"
+              ],
+              "description": "Whether Zigbee2MQTT is running."
+            }
+          }
+        }
+      }
+    },
+    "zigbee2mqtt_bridge_info": {
+      "description": "Zigbee2MQTT's description of itself and its Zigbee network, published at start and on every change. It leaves out the network key. Zigbee2MQTT's base topic (camper/sensors) and its device names are assumed until the visit.",
+      "topic": "camper/sensors/bridge/info",
+      "parameters": {},
+      "publisher": "zigbee2mqtt",
+      "subscribers": [
+        "dashboard"
+      ],
+      "retained": true,
+      "qos": 0,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": [
+            "version"
+          ],
+          "properties": {
+            "version": {
+              "type": "string",
+              "description": "Zigbee2MQTT's version, such as 2.14.4."
+            },
+            "permit_join": {
+              "type": "boolean",
+              "description": "Whether new Sensors may pair now."
+            },
+            "coordinator": {
+              "type": "object",
+              "description": "The Zigbee adapter.",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "The adapter's kind, such as zStack3x0."
+                },
+                "ieee_address": {
+                  "type": "string",
+                  "description": "The adapter's IEEE address."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -8,6 +8,7 @@ All the software for camper Lars, in one repo: the Dashboard, the programs on it
 ## Folders
 
 - [`docs/`](docs/): the ADRs, and the docs for agents working in this repo.
+- [`protocol/`](protocol/): the MQTT contract between Lars's programs, with example payloads and their checks.
 - [`src/`](src/) and [`public/`](public/): today's Dashboard, a Create React App, until the fresh Dashboard replaces it.
 
 Lars's secrets go in `secrets.env` at the root, a filled-in copy of [`secrets.example.env`](secrets.example.env) that's never committed.
