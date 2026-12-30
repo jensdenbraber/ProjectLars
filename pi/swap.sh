@@ -58,7 +58,7 @@ command -v rsync >/dev/null || die "rsync is missing: sudo apt install rsync"
 ssh_opts=(-i "${key}" -o IdentitiesOnly=yes -o BatchMode=yes)
 # The arguments are meant to expand here: they are the command to run on the Pi.
 # shellcheck disable=SC2029
-pi_ssh() { ssh "${ssh_opts[@]}" "${target}" "$@"; }
+pi_ssh() { ssh -n "${ssh_opts[@]}" "${target}" "$@"; }
 
 pi_ssh true || die "can't reach ${target}: is the laptop on Lars's Wi-Fi, and is it the right card?"
 
