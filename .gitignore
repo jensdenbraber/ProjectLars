@@ -154,3 +154,9 @@ dist
 /secrets.env
 /ssh_host_ed25519_key
 /ssh_host_ed25519_key.pub
+
+# The firmware's headers, written by firmware/prebuild.ts before each build.
+# secrets.h holds Lars's Wi-Fi password.
+/firmware/*/secrets.h
+/firmware/*/version.h
+/firmware/*/protocol.h

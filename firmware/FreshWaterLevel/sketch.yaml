@@ -1,0 +1,13 @@
+# The Fresh water level sketch's build: `arduino-cli compile --profile default`
+# after `node firmware/prebuild.ts firmware/FreshWaterLevel`. Dependabot has no
+# Arduino ecosystem, so the core and libraries are bumped here by hand.
+default_profile: default
+
+profiles:
+  default:
+    fqbn: esp8266:esp8266:d1
+    platforms:
+      - platform: esp8266:esp8266 (3.1.2)
+        platform_index_url: https://arduino.esp8266.com/stable/package_esp8266com_index.json
+    libraries:
+      - PubSubClient (2.8)
