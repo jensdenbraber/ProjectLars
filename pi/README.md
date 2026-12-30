@@ -15,7 +15,7 @@ pi/
 └── push-remote.sh  push.sh's half, which runs on the Pi
 ```
 
-So far the image is Raspberry Pi OS Lite with the login `pi`, Lars's fixed SSH host key, Mosquitto, Lars's Wi-Fi (`secrets.env`, a root-only NetworkManager connection), a persistent journal capped at 100 MB, the hardware watchdog (15 s), zram and no swap on the card, GPIO4 held low at boot (`gpio=4=ip,pd`), and one release folder: `/opt/lars/releases/<commit>/`, with `/opt/lars/current` linking to it.
+So far the image is Raspberry Pi OS Lite with the login `pi`, Lars's fixed SSH host key, Mosquitto, Zigbee2MQTT, Lars's Wi-Fi (`secrets.env`, a root-only NetworkManager connection), a persistent journal capped at 100 MB, the hardware watchdog (15 s), zram and no swap on the card, GPIO4 held low at boot (`gpio=4=ip,pd`), and one release folder: `/opt/lars/releases/<commit>/`, with `/opt/lars/current` linking to it.
 
 ## Building an image
 
@@ -50,6 +50,22 @@ The system settings: `journalctl --disk-usage` (persistent, under 100 MB), `syst
 `files/mosquitto/mosquitto.conf` is the whole broker config, linked over Debian's. Four anonymous listeners: 1883 (MQTT, all addresses) and 9001 (WebSockets, `127.0.0.1`, for nginx and Phones) follow the network ACL, `files/mosquitto/acl`. A Wi-Fi client reads everything and writes only the two Commands and the Fresh water Sensor's two topics. 1884 (MQTT) and 9002 (WebSockets, for the Panel) are bound to `127.0.0.1` and have no ACL. The pin service, `lars-backlight`, Zigbee2MQTT and `mosquitto_pub` over SSH use 1884. Logs go to journald.
 
 The image gives the release folder's ACL file to `mosquitto`, mode 600, as Mosquitto 2.0.21 wants. `protocol/` holds the grants to the contract's network-writable messages, and `protocol.yml` runs the real config on Debian's Mosquitto and publishes every message on every listener.
+
+## Zigbee2MQTT
+
+Installed natively by `stage-lars/20-zigbee2mqtt` into `/opt/zigbee2mqtt`: Node.js 24 LTS (`node/`, the nodejs.org arm64 tarball) and Zigbee2MQTT from a pinned git tag, built with its own lockfile (`app/`). `stage-lars/20-zigbee2mqtt/versions` holds both pins and their SHA-256 checksums. The build checks both, and a wrong one stops it. Bump them by hand, and only a reflash changes them. The stage also makes the user `zigbee2mqtt`, in `dialout`, and enables `lars-zigbee2mqtt.service`.
+
+The unit (`files/zigbee2mqtt/lars-zigbee2mqtt.service`) runs as `zigbee2mqtt` with `Type=notify`, a 10 s watchdog and `Restart=always`, and keeps its data in `/var/lib/zigbee2mqtt`. It connects to Mosquitto on 1884, so its topics aren't network-writable.
+
+Settings and state are kept apart:
+
+- `files/zigbee2mqtt/configuration.yaml` is pushed and holds every setting except the network key and the two PAN IDs. Its adapter path, type and channel are placeholders until the visit.
+- Those three values sit in `/etc/lars/zigbee2mqtt-network.env`, which only root can read. `build.sh` writes it from `secrets.env` (`ZIGBEE_NETWORK_KEY`, `ZIGBEE_PAN_ID`, `ZIGBEE_EXT_PAN_ID`), and a push never touches it.
+- At every start, the unit's `ExecStartPre` (`files/zigbee2mqtt/prestart.sh`, as root) writes `/var/lib/zigbee2mqtt/configuration.yaml` from the two. **It refuses to start Zigbee2MQTT** if a value is missing, `GENERATE`, `REPLACE_ME` or Zigbee2MQTT's documented default, and the journal says which: `journalctl -u lars-zigbee2mqtt`. So it can never form a new network on the adapter. The unit retries every 10 s.
+
+A setting changed in the frontend lasts until the next restart: change settings in `pi/`. Pairings and renames land in `devices.yaml` and `groups.yaml`, which are data, kept with `database.db`, `state.json` and `coordinator_backup.json` (`files/zigbee2mqtt/keep`).
+
+The frontend listens on `127.0.0.1:8080` with no token: `ssh -L 8080:localhost:8080 pi@lars.local`, then open `http://localhost:8080`. `protocol/`'s checks hold the base topic to the contract, and run the guard against placeholder, default and valid values.
 
 ## Pushing, and rolling back
 

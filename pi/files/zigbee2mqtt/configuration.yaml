@@ -1,0 +1,54 @@
+# Zigbee2MQTT's settings, pushed. prestart.sh writes the data directory's
+# configuration.yaml from this file and the network key and PAN IDs in
+# /etc/lars/zigbee2mqtt-network.env, by adding them under advanced:. So they
+# must not appear here, and advanced: must stay a block of its own.
+#
+# A setting changed in the frontend lasts only until the next restart: change
+# settings here. Pairings and renames land in devices.yaml and groups.yaml,
+# which are data (see keep).
+version: 5
+
+mqtt:
+  # Today's base topic (assumed until the visit): camper/sensors/vriezer and
+  # the rest. protocol/'s checks hold it to the contract. No Zigbee device may
+  # be named watertanklevels, the Fresh water Sensor's root under the prefix.
+  base_topic: camper/sensors
+  # The local-only listener, so Zigbee2MQTT's topics aren't network-writable.
+  server: mqtt://127.0.0.1:1884
+
+serial:
+  # The adapter: placeholders until the visit (assumed a USB-serial stick,
+  # not EZSP).
+  port: /dev/serial/by-id/PLACEHOLDER-until-the-visit
+  adapter: zstack
+
+frontend:
+  # Reached over an SSH tunnel: ssh -L 8080:localhost:8080 pi@lars.local
+  enabled: true
+  host: 127.0.0.1
+  port: 8080
+
+# Every Sensor's messages are retained, so a Panel or Phone has each
+# temperature the moment it connects.
+device_options:
+  retain: true
+
+availability:
+  enabled: false
+homeassistant:
+  enabled: false
+
+ota:
+  disable_automatic_update_check: true
+
+devices: devices.yaml
+groups: groups.yaml
+
+advanced:
+  # Placeholder until the visit (assumed Zigbee2MQTT's default).
+  channel: 11
+  last_seen: ISO_8601
+  # Journald only: nothing is written under the data directory's log/.
+  log_output:
+    - console
+  log_level: info
