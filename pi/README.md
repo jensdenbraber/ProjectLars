@@ -41,6 +41,8 @@ cat /etc/lars-image /opt/lars/current/RELEASE
 
 Both show the commit's `git describe`. After flashing the card again, SSH shows the same host key.
 
+The system settings: `journalctl --disk-usage` (persistent, under 100 MB), `systemctl show -p RuntimeWatchdogUSec` (15 s), `swapon` (zram only), `findmnt -no OPTIONS /` (has `noatime`), `pinctrl get 4` (input, pulled down) and `sudo ls -l /etc/NetworkManager/system-connections/` (`lars-wifi.nmconnection`, mode 0600, root).
+
 ## What a Pi program needs
 
 - A numbered `image/stage-lars/<NN>-<program>/` folder that installs its packages, creates its no-login user and enables its `lars-*.service` units.
