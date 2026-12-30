@@ -63,21 +63,29 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "${work}"' EXIT
 
-login_pub="${pi}/image/lars.pub"
+commit=$(git -C "${repo}" rev-parse --verify --quiet "${commit_arg}^{commit}") ||
+	die "${commit_arg} is not a commit"
+
+# The recipe, config and login key come from the commit, not the working
+# tree (ADR 0007: committed files only). Only the git-ignored secrets and
+# host key are read from the working tree.
+src="${work}/src"
+mkdir -p "${src}"
+git -C "${repo}" archive "${commit}" pi/image | tar -x -C "${src}"
+image_src="${src}/pi/image"
+
+login_pub="${image_src}/lars.pub"
 if [ ! -f "${login_pub}" ]; then
 	[ "${test_image}" = 1 ] || die "pi/image/lars.pub is missing: make Lars's key (ssh-keygen -t ed25519) and commit its public half"
 	ssh-keygen -q -t ed25519 -N '' -C 'lars-test' -f "${work}/login"
 	login_pub="${work}/login.pub"
 fi
 
-commit=$(git -C "${repo}" rev-parse --verify --quiet "${commit_arg}^{commit}") ||
-	die "${commit_arg} is not a commit"
-
 "${pi}/assemble.sh" "${commit}" "${work}/release"
 describe=$(sed -n 's/^describe=//p' "${work}/release/RELEASE")
 
 # shellcheck source=/dev/null
-. "${pi}/image/config"
+. "${image_src}/config"
 img_name="${IMG_NAME_PREFIX}-${prefix_extra}${describe}"
 
 # A fresh clone each time: nothing is left over from a stopped build.
@@ -85,7 +93,7 @@ rm -rf "${build_dir}"
 git clone --quiet --depth 1 --branch "${PIGEN_TAG}" https://github.com/RPi-Distro/pi-gen.git "${build_dir}"
 
 stage="${build_dir}/stage-lars"
-cp -a "${pi}/image/stage-lars" "${stage}"
+cp -a "${image_src}/stage-lars" "${stage}"
 install -m 0600 "${host_key}" "${stage}/00-system/files/ssh_host_ed25519_key"
 install -m 0644 "${host_key}.pub" "${stage}/00-system/files/ssh_host_ed25519_key.pub"
 mkdir -p "${stage}/90-release/files"
@@ -97,7 +105,7 @@ printf 'commit=%s\ndescribe=%s\nbuilt=%s\npigen_tag=%s\n' \
 touch "${build_dir}/stage2/SKIP_IMAGES"
 
 {
-	grep -v '^PIGEN_TAG=\|^IMG_NAME_PREFIX=' "${pi}/image/config"
+	grep -v '^PIGEN_TAG=\|^IMG_NAME_PREFIX=' "${image_src}/config"
 	printf 'IMG_NAME=%q\n' "${img_name}"
 	printf 'FIRST_USER_PASS=%q\n' "${PI_LOGIN_PASSWORD}"
 	printf 'PUBKEY_SSH_FIRST_USER=%q\n' "$(cat "${login_pub}")"
