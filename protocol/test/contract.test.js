@@ -75,6 +75,7 @@ test('only pin_service_state has a last will, and it is the offline payload', ()
   assert.equal(will.retained, true)
   assert.equal(will.qos, 0)
   assert.equal(will.payload.state, 'offline')
+  assert.ok(validators.get('pin_service_state')(will.payload), 'the will passes its own schema')
 })
 
 test('every fixtures folder belongs to a message', () => {

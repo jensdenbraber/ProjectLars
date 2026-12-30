@@ -464,7 +464,7 @@
       }
     },
     "pin_service_state": {
-      "description": "Whether the pin service is running. Its last will is the same payload with offline, retained, set at connect. On a clean stop it publishes the offline payload itself.",
+      "description": "Whether the pin service is running. Its last will is the same payload with offline, retained, set at connect, when the version is known (the version in the contract is an example). On a clean stop it publishes the offline payload itself.",
       "topic": "camper/pinservice/state",
       "publisher": "Pin service",
       "subscribers": ["Dashboard"],
@@ -475,7 +475,8 @@
         "retained": true,
         "qos": 0,
         "payload": {
-          "state": "offline"
+          "state": "offline",
+          "version": "v2026.12.0"
         }
       },
       "payload": {
