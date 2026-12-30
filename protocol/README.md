@@ -6,6 +6,7 @@ The MQTT contract between Lars's programs: every message, its topic, who publish
 
 - [`contract.json`](contract.json) lists every message by name. Each has its `topic` (parameters in braces), `publisher` and `subscribers`, `retained` and `qos`, `network_writable` (whether the network listeners accept its publishes), and its `payload`: a `format` (`json` or `text`) and a JSON Schema. Fields the schema doesn't list are allowed, so Zigbee2MQTT's extras pass. A schema may `$ref` the file's `definitions`.
 - [`fixtures/<message>/`](fixtures/) holds example payloads, one per file, exactly as published. Valid ones sit at the top. Under `invalid/` are the payloads every reader must drop. A payload captured from Lars starts its file name with `captured-`, so it can be told from one written by hand.
+- [`generate.ts`](generate.ts) writes the firmware's header of `constexpr` topics and field names from `contract.json`. [`firmware/prebuild.ts`](../firmware/prebuild.ts) calls it before each build.
 - [`test/`](test/) holds the checks. They need Node 26 (the repo's [`.nvmrc`](../.nvmrc)):
 
   ```sh
