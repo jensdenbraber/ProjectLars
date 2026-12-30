@@ -21,12 +21,12 @@ install -v -m 0644 files/10-lars-journal.conf "${ROOTFS_DIR}/etc/systemd/journal
 install -v -m 0644 files/10-lars-watchdog.conf "${ROOTFS_DIR}/etc/systemd/system.conf.d/10-lars-watchdog.conf"
 install -v -d "${ROOTFS_DIR}/var/log/journal"
 
-# zram swap, and no swap file on the card. (pi-gen's export-image already
-# mounts the root with noatime in /etc/fstab, and has no swap partition.)
-install -v -m 0644 files/zram-generator.conf "${ROOTFS_DIR}/etc/systemd/zram-generator.conf"
-on_chroot <<- EOF2
-	apt-get purge -y dphys-swapfile || true
-EOF2
+# Swap in compressed RAM only, nothing on the card. pi-gen's stage2 installs
+# rpi-swap, whose default (zram plus a file on the card) must be switched off.
+# (pi-gen's export-image already mounts the root with noatime in /etc/fstab,
+# and has no swap partition.)
+install -v -d "${ROOTFS_DIR}/etc/rpi/swap.conf.d"
+install -v -m 0644 files/10-lars-swap.conf "${ROOTFS_DIR}/etc/rpi/swap.conf.d/10-lars-swap.conf"
 
 # Lars's Wi-Fi: build.sh wrote the connection from secrets.env. Only root
 # can read it.

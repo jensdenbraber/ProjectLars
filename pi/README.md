@@ -41,7 +41,7 @@ cat /etc/lars-image /opt/lars/current/RELEASE
 
 Both show the commit's `git describe`. After flashing the card again, SSH shows the same host key.
 
-The system settings: `journalctl --disk-usage` (persistent, under 100 MB), `systemctl show -p RuntimeWatchdogUSec` (15 s), `swapon` (zram only), `findmnt -no OPTIONS /` (has `noatime`), `pinctrl get 4` (input, pulled down) and `sudo ls -l /etc/NetworkManager/system-connections/` (`lars-wifi.nmconnection`, mode 0600, root).
+The system settings: `journalctl --disk-usage` (persistent, under 100 MB), `systemctl show -p RuntimeWatchdogUSec` (15 s), `swapon` (zram only) and `ls /var/swap` (absent: no writeback file on the card), `findmnt -no OPTIONS /` (has `noatime`), `pinctrl get 4` (input, pulled down) and `sudo ls -l /etc/NetworkManager/system-connections/` (`lars-wifi.nmconnection`, mode 0600, root).
 
 ## What a Pi program needs
 
