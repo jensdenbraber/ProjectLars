@@ -121,12 +121,11 @@ install -m 0644 "${host_key}.pub" "${stage}/00-system/files/ssh_host_ed25519_key
 # Zigbee2MQTT's network values, root-only on the Pi. The unit's ExecStartPre
 # reads them as text and refuses to start on a placeholder or default, so
 # CI's test image carries values that never start it.
+mkdir -p "${stage}/20-zigbee2mqtt/files"
 (
 	umask 077
-	printf 'ZIGBEE_NETWORK_KEY=%s
-ZIGBEE_PAN_ID=%s
-ZIGBEE_EXT_PAN_ID=%s
-' 		"${ZIGBEE_NETWORK_KEY}" "${ZIGBEE_PAN_ID}" "${ZIGBEE_EXT_PAN_ID}" >"${stage}/20-zigbee2mqtt/files/network.env"
+	printf 'ZIGBEE_NETWORK_KEY=%s\nZIGBEE_PAN_ID=%s\nZIGBEE_EXT_PAN_ID=%s\n' \
+		"${ZIGBEE_NETWORK_KEY}" "${ZIGBEE_PAN_ID}" "${ZIGBEE_EXT_PAN_ID}" >"${stage}/20-zigbee2mqtt/files/network.env"
 )
 mkdir -p "${stage}/90-release/files"
 cp -a "${work}/release" "${stage}/90-release/files/release"

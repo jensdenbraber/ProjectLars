@@ -4,6 +4,7 @@
 # program in app/. Both downloads are checked against the checksums in
 # versions, and a wrong one stops the build. build.sh puts Lars's network
 # values in files/network.env, which only root can read.
+# shellcheck source=/dev/null
 . ./versions
 
 for v in NODE_VERSION NODE_SHA256 Z2M_VERSION Z2M_SHA256; do

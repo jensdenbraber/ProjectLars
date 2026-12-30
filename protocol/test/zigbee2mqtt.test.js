@@ -21,7 +21,10 @@ test('every message Zigbee2MQTT publishes is under its base topic', () => {
   const z2m = messages.filter(([, m]) => m.publisher === 'Zigbee2MQTT')
   assert.ok(z2m.length > 0)
   for (const [name, m] of z2m) {
-    assert.ok(m.topic.startsWith(`${baseTopic}/`), `${name}: ${m.topic} is not under ${baseTopic}/`)
+    // Exactly the base topic plus a device name or bridge/<topic>, so a base
+    // topic cut down to a prefix of it (camper) does not pass.
+    const rest = m.topic.startsWith(`${baseTopic}/`) ? m.topic.slice(baseTopic.length + 1) : null
+    assert.ok(rest !== null && /^(bridge\/)?[^/]+$/.test(rest), `${name}: ${m.topic} is not directly under ${baseTopic}/`)
   }
 })
 
