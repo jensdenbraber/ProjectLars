@@ -8,9 +8,11 @@
     "node": ">=26"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "test:live": "node --test live/listeners.js"
   },
   "devDependencies": {
-    "ajv": "^8.17.1"
+    "ajv": "^8.17.1",
+    "mqtt": "^5.18.1"
   }
 }

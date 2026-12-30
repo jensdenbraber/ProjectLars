@@ -15,7 +15,7 @@ pi/
 └── push-remote.sh  push.sh's half, which runs on the Pi
 ```
 
-So far the image is Raspberry Pi OS Lite with the login `pi`, Lars's fixed SSH host key, Lars's Wi-Fi (`secrets.env`, a root-only NetworkManager connection), a persistent journal capped at 100 MB, the hardware watchdog (15 s), zram and no swap on the card, GPIO4 held low at boot (`gpio=4=ip,pd`), and one release folder: `/opt/lars/releases/<commit>/`, with `/opt/lars/current` linking to it.
+So far the image is Raspberry Pi OS Lite with the login `pi`, Lars's fixed SSH host key, Mosquitto, Lars's Wi-Fi (`secrets.env`, a root-only NetworkManager connection), a persistent journal capped at 100 MB, the hardware watchdog (15 s), zram and no swap on the card, GPIO4 held low at boot (`gpio=4=ip,pd`), and one release folder: `/opt/lars/releases/<commit>/`, with `/opt/lars/current` linking to it.
 
 ## Building an image
 
@@ -44,6 +44,12 @@ cat /etc/lars-image /opt/lars/current/RELEASE
 Both show the commit's `git describe`. After flashing the card again, SSH shows the same host key.
 
 The system settings: `journalctl --disk-usage` (persistent, under 100 MB), `systemctl show -p RuntimeWatchdogUSec` (15 s), `swapon` (zram only) and `ls /var/swap` (absent: no writeback file on the card), `findmnt -no OPTIONS /` (has `noatime`), `pinctrl get 4` (input, pulled down) and `sudo ls -l /etc/NetworkManager/system-connections/` (`lars-wifi.nmconnection`, mode 0600, root).
+
+## Mosquitto
+
+`files/mosquitto/mosquitto.conf` is the whole broker config, linked over Debian's. Four anonymous listeners: 1883 (MQTT, all addresses) and 9001 (WebSockets, `127.0.0.1`, for nginx and Phones) follow the network ACL, `files/mosquitto/acl`. A Wi-Fi client reads everything and writes only the two Commands and the Fresh water Sensor's two topics. 1884 (MQTT) and 9002 (WebSockets, for the Panel) are bound to `127.0.0.1` and have no ACL. The pin service, `lars-backlight`, Zigbee2MQTT and `mosquitto_pub` over SSH use 1884. Logs go to journald.
+
+The image gives the release folder's ACL file to `mosquitto`, mode 600, as Mosquitto 2.0.21 wants. `protocol/` holds the grants to the contract's network-writable messages, and `protocol.yml` runs the real config on Debian's Mosquitto and publishes every message on every listener.
 
 ## Pushing, and rolling back
 

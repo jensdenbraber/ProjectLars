@@ -1,7 +1,8 @@
 name: Protocol
 
 # The MQTT contract in protocol/. Runs when pi/ changes too: its checks of the
-# Pi's files (Mosquitto's write grants, Zigbee2MQTT's base topic) arrive later.
+# Pi's files (Mosquitto's write grants and a live check of its listeners;
+# Zigbee2MQTT's base topic arrives later).
 
 on:
   pull_request:
@@ -45,3 +46,51 @@ jobs:
 
       - name: Test
         run: npm test
+
+  # Mosquitto from Debian trixie's apt, as on the Pi, running pi/'s real config
+  # and ACL. protocol/live/ publishes every message of the contract on each
+  # listener.
+  broker:
+    name: Live check of the broker
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Install Mosquitto
+        run: |
+          apt-get update
+          # libatomic1: the Node that setup-node unpacks needs it, and the bare
+          # trixie image lacks it (the step dies with exit code 127).
+          apt-get install -y --no-install-recommends ca-certificates libatomic1 mosquitto
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: protocol/package-lock.json
+
+      - name: Lay pi/'s files out as on the Pi
+        run: |
+          install -d /opt/lars/current
+          cp -r pi/files /opt/lars/current/files
+          chown mosquitto:mosquitto /opt/lars/current/files/mosquitto/acl
+          chmod 600 /opt/lars/current/files/mosquitto/acl
+          ln -sfn /opt/lars/current/files/mosquitto/mosquitto.conf /etc/mosquitto/mosquitto.conf
+
+      - name: Start Mosquitto
+        run: mosquitto -c /etc/mosquitto/mosquitto.conf >"$RUNNER_TEMP/mosquitto.log" 2>&1 &
+
+      - name: Install dependencies
+        working-directory: protocol
+        run: npm ci
+
+      - name: Live check
+        working-directory: protocol
+        run: npm run test:live
+
+      - name: Mosquitto's log
+        if: failure()
+        run: cat "$RUNNER_TEMP/mosquitto.log"

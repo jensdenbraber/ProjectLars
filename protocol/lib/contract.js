@@ -34,3 +34,14 @@ export function accepts(name, raw) {
   }
   return validate(value)
 }
+
+// A message's topic as an MQTT topic filter: each {parameter} is a `+`, as
+// in Mosquitto's ACL lines.
+export function topicFilter(topic) {
+  return topic.replace(/\{[^}]+\}/g, '+')
+}
+
+// A topic a client can publish to: each {parameter} gets a sample value.
+export function sampleTopic(topic) {
+  return topic.replace(/\{[^}]+\}/g, 'sample')
+}
