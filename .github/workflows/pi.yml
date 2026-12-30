@@ -1,0 +1,45 @@
+name: Pi image
+
+# Builds the Pi's image with pi/build.sh --test, from the placeholders in
+# secrets.example.env and a host key pair made in the job. The image is
+# thrown away: one for Lars is built on the laptop, with the real secrets
+# inside (ADR 0007). No schedule: run it by hand before a planned laptop
+# build.
+
+on:
+  pull_request:
+    paths:
+      - pi/**
+      - secrets.example.env
+      - .github/workflows/pi.yml
+  push:
+    branches: [dev]
+    paths:
+      - pi/**
+      - secrets.example.env
+      - .github/workflows/pi.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build the image
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # git describe in assemble.sh needs the tags and history.
+          fetch-depth: 0
+
+      - name: Make a host key pair
+        run: ssh-keygen -q -t ed25519 -N '' -C lars-ci -f ssh_host_ed25519_key
+
+      - name: Build the test image
+        run: pi/build.sh --test "$GITHUB_SHA"
+        env:
+          LARS_BUILD_DIR: ${{ runner.temp }}/lars-pi-gen
+          LARS_IMAGE_DIR: ${{ runner.temp }}/lars-images
