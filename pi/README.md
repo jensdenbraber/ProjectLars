@@ -51,7 +51,7 @@ For a change to a file in the repo, without a reflash. Once, to set up: `rsync` 
 2. On Lars's Wi-Fi (at home, the spare Pi), in WSL, run `pi/push.sh <commit>`. It:
    1. copies every program's `keep` files from the Pi, with the programs running, to `~/lars-data-copies/<date>-<describe>/` (`LARS_DATA_COPIES`). The copies hold Zigbee2MQTT's network key: they stay outside git, and are kept and pruned by hand. A second push on a day never overwrites the first copy. With no `keep` file yet, the folder is simply empty;
    2. assembles the commit with `assemble.sh` and copies it to `/opt/lars/releases/<commit>/`;
-   3. creates the links, swaps `/opt/lars/current` atomically, reloads systemd and restarts the units named by the `restart` file of each `files/` folder that changed.
+   3. swaps `/opt/lars/current` atomically, creates the links, reloads systemd and restarts the units named by the `restart` file of each `files/` folder that changed.
 3. Check with `ssh pi@lars.local cat /etc/lars-image /opt/lars/current/RELEASE`. The Panel shows a new Dashboard at once; Phones get it at their next page load.
 
 A push that fails before the swap leaves the previous release live. `LARS_HOST` (default `lars.local`), `LARS_USER` (`pi`) and `LARS_KEY` change where it connects.
