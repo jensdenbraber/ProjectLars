@@ -7,7 +7,7 @@
   It connects to the provided access point using dhcp, using ssid and password
 
   It connects to an MQTT server ( using mqtt_server ) then:
-  - publishes "connected"+uniqueID to the [root topic] ( using topic ) 
+  - publishes "connected"+uniqueID to the [root topic] ( from the protocol header ) 
   - subscribes to the topic "[root topic]/composeClientID()/in"  with a callback to handle
   - If the first character of the topic "[root topic]/composeClientID()/in" is an 1, 
     switch ON the ESP Led, else switch it off
@@ -21,7 +21,9 @@
 
 #include <ESP8266WiFi.h>
 #include <PubSubClient.h>
-#include "authorization.h"
+#include "secrets.h"
+#include "version.h"
+#include "protocol.h"
 #include "config.h"
 
 long timeBetweenMessages = 1000 * 5 * 1;
@@ -39,8 +41,8 @@ void setup_wifi()
   // We start by connecting to a WiFi network
   Serial.println();
   Serial.print("Connecting to ");
-  Serial.println(ssid);
-  WiFi.begin(ssid, password);
+  Serial.println(WIFI_SSID);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   while (WiFi.status() != WL_CONNECTED)
   {
     delay(500);
@@ -117,11 +119,11 @@ void reconnect()
     {
       Serial.println("connected");
       // Once connected, publish an announcement...
-      client.publish(topic, ("connected " + composeClientID()).c_str(), true);
+      client.publish(FRESH_WATER_SENSOR_CONNECTED_TOPIC, ("connected " + composeClientID()).c_str(), true);
       // ... and resubscribe
       // topic + clientID + in
       String subscription;
-      subscription += topic;
+      subscription += FRESH_WATER_SENSOR_CONNECTED_TOPIC;
       subscription += "/";
       subscription += composeClientID();
       subscription += "/in";
@@ -147,6 +149,9 @@ void setup()
   pinMode(LED_BUILTIN, OUTPUT);
   //pinMode(BUILTIN_LED, OUTPUT);     // Initialize the BUILTIN_LED pin as an output
   Serial.begin(115200);
+  Serial.println();
+  Serial.print("Firmware version: ");
+  Serial.println(FIRMWARE_VERSION);
   setup_wifi();
   client.setServer(mqtt_server, mqtt_server_port);
   client.setCallback(callback);
@@ -166,23 +171,28 @@ void loop()
   {
     lastMsg = now;
     ++value;
-    String payload = "{\"micros\":";
+    String payload = "{\"";
+    payload += FRESH_WATER_LEVEL_FIELD_MICROS;
+    payload += "\":";
     payload += micros();
-    payload += ",\"counter\":";
+    payload += ",\"";
+    payload += FRESH_WATER_LEVEL_FIELD_COUNTER;
+    payload += "\":";
     payload += value;
-    payload += ",\"client\":";
-    payload += "\"";
+    payload += ",\"";
+    payload += FRESH_WATER_LEVEL_FIELD_CLIENT;
+    payload += "\":\"";
     payload += composeClientID();
-    payload += "\"";
-    payload += ",\"waterlevel\":";
+    payload += "\",\"";
+    payload += FRESH_WATER_LEVEL_FIELD_WATERLEVEL;
+    payload += "\":";
     payload += measureWaterLevel();
     payload += "}";
 
     String pubTopic;
-    pubTopic += topic;
-    pubTopic += "/";
+    pubTopic += FRESH_WATER_LEVEL_TOPIC_BEFORE_PARAM;
     pubTopic += composeClientID();
-    pubTopic += "/out";
+    pubTopic += FRESH_WATER_LEVEL_TOPIC_AFTER_PARAM;
     Serial.print("Publish topic: ");
     Serial.println(pubTopic);
     Serial.print("Publish message: ");

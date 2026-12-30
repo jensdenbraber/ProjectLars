@@ -11,6 +11,7 @@ The MQTT contract between Lars's programs: every message, its topic, who publish
   - `steps`: in order, each at `at` seconds after start. Its `in` events are `start`, `broker_up`, `broker_down`, `publish` (a `message` from the contract, its `payload` and `retained` flag; `"valid": false` marks one the pin service must drop), `pin_taken` (another program takes a `pin`), `clean_stop` and `crash`. Its `out` lists the messages expected in that step, in order: the `message`, its `payload` and the payload fields in `unchecked` that may differ (a version string). A message with `within_s` may come any time up to that many seconds later; a tick is 1 s.
   - Topic, retained flag and QoS come from the message's entry in `contract.json`. Both sides start their virtual clock at `2026-12-03T18:00:00.000Z`, so the timestamps are exact.
   - Only steps at or after `checked_from` are compared; earlier ones just set the scene. From then on nothing may be published on the topics of the messages the scenario lists, or of those in `silent`, beyond what it lists.
+- [`generate.ts`](generate.ts) writes the firmware's header of `constexpr` topics and field names from `contract.json`. [`firmware/prebuild.ts`](../firmware/prebuild.ts) calls it before each build.
 - [`test/`](test/) holds the checks. They need Node 26 (the repo's [`.nvmrc`](../.nvmrc)):
 
   ```sh

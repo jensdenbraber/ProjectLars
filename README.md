@@ -8,6 +8,7 @@ All the software for camper Lars, in one repo: the Dashboard, the programs on it
 ## Folders
 
 - [`docs/`](docs/): the ADRs, and the docs for agents working in this repo.
+- [`firmware/`](firmware/): the firmware in the Sensors, built in CI from the contract and the placeholder secrets.
 - [`protocol/`](protocol/): the MQTT contract, with its fixtures and checks.
 - [`src/`](src/) and [`public/`](public/): today's Dashboard, a Create React App, until the fresh Dashboard replaces it.
 

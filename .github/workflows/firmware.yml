@@ -1,0 +1,89 @@
+name: Firmware
+
+# Compiles every firmware/<Sketch>/sketch.yaml from the placeholders in
+# secrets.example.env. No binary is kept: a .bin built from Lars's real
+# secrets.env exists on the laptop only. A new sketch folder is picked up
+# without editing this file.
+
+on:
+  pull_request:
+    paths:
+      - firmware/**
+      - protocol/**
+      - secrets.example.env
+      - .nvmrc
+      - .github/workflows/firmware.yml
+  push:
+    branches: [dev]
+    paths:
+      - firmware/**
+      - protocol/**
+      - secrets.example.env
+      - .nvmrc
+      - .github/workflows/firmware.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Bumped by hand: Dependabot doesn't see it.
+  ARDUINO_CLI_VERSION: 1.6.1
+
+jobs:
+  sketches:
+    name: Find sketches
+    runs-on: ubuntu-latest
+    outputs:
+      sketches: ${{ steps.find.outputs.sketches }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Test prebuild.ts
+        run: npm test
+        working-directory: firmware
+
+      - name: List firmware/*/sketch.yaml
+        id: find
+        run: |
+          sketches=$(for f in firmware/*/sketch.yaml; do basename "$(dirname "$f")"; done | jq -R . | jq -sc .)
+          echo "sketches=${sketches}" >> "$GITHUB_OUTPUT"
+
+  compile:
+    name: Compile ${{ matrix.sketch }}
+    needs: sketches
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sketch: ${{ fromJSON(needs.sketches.outputs.sketches) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # git describe in prebuild.ts needs the tags and history.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
+        with:
+          version: ${{ env.ARDUINO_CLI_VERSION }}
+
+      - name: Prebuild
+        run: node firmware/prebuild.ts "firmware/${MATRIX_SKETCH}" --secrets secrets.example.env
+        env:
+          MATRIX_SKETCH: ${{ matrix.sketch }}
+
+      - name: Compile
+        run: arduino-cli compile --profile default "firmware/${MATRIX_SKETCH}"
+        env:
+          MATRIX_SKETCH: ${{ matrix.sketch }}
