@@ -12,7 +12,8 @@ pi/
 ├── assemble.sh   one commit's files into a release folder
 ├── build.sh      assemble, then build the image with pi-gen
 ├── push.sh       put one commit live on the running Pi, or roll back
-└── push-remote.sh  push.sh's half, which runs on the Pi
+├── push-remote.sh  push.sh's half, which runs on the Pi
+└── swap.sh       carry kept data and set the clock at a card swap
 ```
 
 So far the image is Raspberry Pi OS Lite with the login `pi`, Lars's fixed SSH host key, Mosquitto, Zigbee2MQTT, Lars's Wi-Fi (`secrets.env`, a root-only NetworkManager connection), a persistent journal capped at 100 MB, the hardware watchdog (15 s), zram and no swap on the card, GPIO4 held low at boot (`gpio=4=ip,pd`), and one release folder: `/opt/lars/releases/<commit>/`, with `/opt/lars/current` linking to it.
@@ -83,6 +84,23 @@ A push that fails before the swap leaves the previous release live. `LARS_HOST` 
 **Rollback:** `pi/push.sh --rollback` swaps `/opt/lars/current` back to the release that was live before (`/opt/lars/previous`), which stays on the Pi, and restarts what changed. Running it again swaps forward.
 
 Secrets and files the Pi writes itself are never pushed, and `push.sh` doesn't set the clock.
+
+## Swapping cards (a reflash)
+
+`pi/swap.sh` carries the kept data from the old card to the new one and sets the new card's clock, so a reflash loses no pairing and no Pin mapping. Setup is `push.sh`'s: `rsync` in WSL and Lars's key. It reaches the Pi by hostname (`LARS_HOST`, default `lars.local`), never by address: during the switch two cards answer at `192.168.1.160`, with the same fixed host key, so SSH never refuses either.
+
+1. Build the image from the commit the Pi runs, or a later one, and flash it onto the spare card (see above).
+2. On Lars's Wi-Fi, with the old card running, run `pi/swap.sh pull`. For each program with a `keep` file it stops the units that program's `restart` file names, and copies its `keep` files to `~/lars-data-copies/<date>-swap/` (`LARS_DATA_COPIES`, the same place as `push.sh`'s copies, and never overwriting one). A program with no `keep` file is left alone.
+3. Power the Pi off, swap the cards, label and keep the old card.
+4. Boot the new card. Zigbee2MQTT resumes the adapter's network but ignores every Sensor until the restore.
+5. Run `pi/swap.sh restore`. It sets the Pi's clock from the laptop (`ssh pi@lars.local timedatectl` shows it), stops those programs, copies their files back, gives them to each program's user (the `User=` of its unit) and starts them again. It takes the newest folder in `LARS_DATA_COPIES`, or the one you name: `pi/swap.sh restore <folder>`.
+6. Check `cat /etc/lars-image /opt/lars/current/RELEASE`, and that `journalctl -u lars-zigbee2mqtt` shows Zigbee2MQTT resumed the adapter's network.
+
+**A dead card:** flash the newest image onto a fresh card, boot it and run `pi/swap.sh restore` from the latest `push.sh` copy (it's the newest folder, or name it). Only what changed since the last push is lost.
+
+**Falling back:** put the old card back. It runs with its own data as it was at the swap. Data is never carried back to it. Its programs were stopped by the pull and start again at boot.
+
+Not carried: Zigbee2MQTT's `configuration.yaml` (it comes with the image), history (`mosquitto.db`), logs and the saved-time file. None is in a `keep` file.
 
 ## What a Pi program needs
 
