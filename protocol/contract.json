@@ -175,6 +175,346 @@
           }
         }
       }
+    },
+    "waterpump_state": {
+      "description": "The pin service's report of the water pump: its Position, or the problem that stops it driving the pump, never both. Other keys are ignored, so today's pump script's { \"id\": …, \"state\": \"on\" } on this topic fails for lack of times.",
+      "topic": "camper/actuators/waterpump/out",
+      "publisher": "Pin service",
+      "subscribers": ["Dashboard"],
+      "retained": true,
+      "qos": 0,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": ["changed_at", "reported_at"],
+          "properties": {
+            "changed_at": {
+              "$ref": "#/definitions/time"
+            },
+            "reported_at": {
+              "$ref": "#/definitions/time"
+            }
+          },
+          "oneOf": [
+            {
+              "required": ["state"],
+              "properties": {
+                "state": {
+                  "description": "The Position the water pump is in.",
+                  "enum": ["off", "on"]
+                }
+              },
+              "not": {
+                "properties": {
+                  "problem": {}
+                },
+                "required": ["problem"]
+              }
+            },
+            {
+              "required": ["problem"],
+              "properties": {
+                "problem": {
+                  "$ref": "#/definitions/problem"
+                }
+              },
+              "not": {
+                "properties": {
+                  "state": {}
+                },
+                "required": ["state"]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "boiler_state": {
+      "description": "The pin service's report of the boiler: its Position, or the problem that stops it driving the boiler, never both.",
+      "topic": "camper/actuators/boiler/out",
+      "publisher": "Pin service",
+      "subscribers": ["Dashboard"],
+      "retained": true,
+      "qos": 0,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": ["changed_at", "reported_at"],
+          "properties": {
+            "changed_at": {
+              "$ref": "#/definitions/time"
+            },
+            "reported_at": {
+              "$ref": "#/definitions/time"
+            }
+          },
+          "oneOf": [
+            {
+              "required": ["state"],
+              "properties": {
+                "state": {
+                  "description": "The Position the boiler is in.",
+                  "enum": ["off", "50_degrees", "70_degrees"]
+                }
+              },
+              "not": {
+                "properties": {
+                  "problem": {}
+                },
+                "required": ["problem"]
+              }
+            },
+            {
+              "required": ["problem"],
+              "properties": {
+                "problem": {
+                  "$ref": "#/definitions/problem"
+                }
+              },
+              "not": {
+                "properties": {
+                  "state": {}
+                },
+                "required": ["state"]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "pin_mapping": {
+      "description": "The Pin mapping in effect and the Pins on the fixed list, in one message so the two always agree. An entry is null when its Appliance is unmapped, also when its saved entry is invalid.",
+      "topic": "camper/pinservice/mapping",
+      "publisher": "Pin service",
+      "subscribers": ["Dashboard"],
+      "retained": true,
+      "qos": 0,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": ["appliances", "pins"],
+          "properties": {
+            "appliances": {
+              "type": "object",
+              "required": ["waterpump", "boiler"],
+              "properties": {
+                "waterpump": {
+                  "$ref": "#/definitions/waterpump_mapping"
+                },
+                "boiler": {
+                  "$ref": "#/definitions/boiler_mapping"
+                }
+              }
+            },
+            "pins": {
+              "description": "The fixed list, always all nine, in this order: GPIO4, 17, 18, 22, 23, 24, 25, 26, 27.",
+              "type": "array",
+              "minItems": 9,
+              "maxItems": 9,
+              "items": [
+                {
+                  "type": "object",
+                  "required": ["pin", "used_by"],
+                  "properties": {
+                    "pin": {
+                      "const": "GPIO4"
+                    },
+                    "used_by": {
+                      "$ref": "#/definitions/pin_user"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["pin", "used_by"],
+                  "properties": {
+                    "pin": {
+                      "const": "GPIO17"
+                    },
+                    "used_by": {
+                      "$ref": "#/definitions/pin_user"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["pin", "used_by"],
+                  "properties": {
+                    "pin": {
+                      "const": "GPIO18"
+                    },
+                    "used_by": {
+                      "$ref": "#/definitions/pin_user"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["pin", "used_by"],
+                  "properties": {
+                    "pin": {
+                      "const": "GPIO22"
+                    },
+                    "used_by": {
+                      "$ref": "#/definitions/pin_user"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["pin", "used_by"],
+                  "properties": {
+                    "pin": {
+                      "const": "GPIO23"
+                    },
+                    "used_by": {
+                      "$ref": "#/definitions/pin_user"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["pin", "used_by"],
+                  "properties": {
+                    "pin": {
+                      "const": "GPIO24"
+                    },
+                    "used_by": {
+                      "$ref": "#/definitions/pin_user"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["pin", "used_by"],
+                  "properties": {
+                    "pin": {
+                      "const": "GPIO25"
+                    },
+                    "used_by": {
+                      "$ref": "#/definitions/pin_user"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["pin", "used_by"],
+                  "properties": {
+                    "pin": {
+                      "const": "GPIO26"
+                    },
+                    "used_by": {
+                      "$ref": "#/definitions/pin_user"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["pin", "used_by"],
+                  "properties": {
+                    "pin": {
+                      "const": "GPIO27"
+                    },
+                    "used_by": {
+                      "$ref": "#/definitions/pin_user"
+                    }
+                  }
+                }
+              ],
+              "additionalItems": false
+            }
+          }
+        }
+      }
+    },
+    "waterpump_mapping_change": {
+      "description": "The Panel's change of the water pump's Pin mapping: the entry exactly as it will appear in pin_mapping, or null to clear it. Not checked by the schema: a Pin that another Appliance's Position uses, and one Pin for two Positions.",
+      "topic": "camper/pinservice/mapping/waterpump/set",
+      "publisher": "Panel",
+      "subscribers": ["Pin service"],
+      "retained": false,
+      "qos": 0,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "$ref": "#/definitions/waterpump_mapping"
+        }
+      }
+    },
+    "boiler_mapping_change": {
+      "description": "The Panel's change of the boiler's Pin mapping: the entry exactly as it will appear in pin_mapping, or null to clear it. Not checked by the schema: a Pin that another Appliance's Position uses, and one Pin for two Positions.",
+      "topic": "camper/pinservice/mapping/boiler/set",
+      "publisher": "Panel",
+      "subscribers": ["Pin service"],
+      "retained": false,
+      "qos": 0,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "$ref": "#/definitions/boiler_mapping"
+        }
+      }
+    },
+    "pin_service_state": {
+      "description": "Whether the pin service is running. Its last will is the same payload with offline, retained, set at connect. On a clean stop it publishes the offline payload itself.",
+      "topic": "camper/pinservice/state",
+      "publisher": "Pin service",
+      "subscribers": ["Dashboard"],
+      "retained": true,
+      "qos": 0,
+      "network_writable": false,
+      "last_will": {
+        "retained": true,
+        "qos": 0,
+        "payload": {
+          "state": "offline"
+        }
+      },
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": ["state", "version"],
+          "properties": {
+            "state": {
+              "enum": ["online", "offline"]
+            },
+            "version": {
+              "type": "string",
+              "description": "The live release's git describe."
+            }
+          }
+        }
+      }
+    },
+    "panel_backlight": {
+      "description": "The Panel's backlight level, read by lars-backlight. Has no last will.",
+      "topic": "camper/panel/backlight",
+      "publisher": "Panel",
+      "subscribers": ["lars-backlight"],
+      "retained": true,
+      "qos": 0,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": ["level"],
+          "properties": {
+            "level": {
+              "enum": ["normal", "dim", "lowest"]
+            }
+          }
+        }
+      }
     }
   },
   "definitions": {
@@ -187,6 +527,103 @@
         "battery": { "type": "number", "description": "Percent." },
         "linkquality": { "type": "number" }
       }
+    },
+    "time": {
+      "type": "string",
+      "description": "ISO 8601 UTC with milliseconds, from the Pi's clock.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "problem": {
+      "description": "no_pin is \"Geen pin gekozen\", pin_unavailable is \"Pin werkt niet\".",
+      "enum": ["no_pin", "pin_unavailable"]
+    },
+    "pin": {
+      "description": "A Pin on the fixed list.",
+      "enum": ["GPIO4", "GPIO17", "GPIO18", "GPIO22", "GPIO23", "GPIO24", "GPIO25", "GPIO26", "GPIO27"]
+    },
+    "relay_kind": {
+      "description": "Whether the relays switch on at 3,3 V or at 0 V.",
+      "enum": ["3v3", "0v"]
+    },
+    "pin_user": {
+      "description": "What uses a Pin: the Position, other_program when the kernel reports another program holds it, or null when it is free.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "const": "other_program"
+        },
+        {
+          "type": "object",
+          "required": ["appliance", "position"],
+          "properties": {
+            "appliance": {
+              "enum": ["waterpump", "boiler"]
+            },
+            "position": {
+              "enum": ["on", "50_degrees", "70_degrees"]
+            }
+          }
+        }
+      ]
+    },
+    "waterpump_mapping": {
+      "description": "The water pump's entry: its relay kind and a Pin for every Position except off, or null when unmapped.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": ["relay_on_at", "pins"],
+          "properties": {
+            "relay_on_at": {
+              "$ref": "#/definitions/relay_kind"
+            },
+            "pins": {
+              "type": "object",
+              "required": ["on"],
+              "properties": {
+                "on": {
+                  "$ref": "#/definitions/pin"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "boiler_mapping": {
+      "description": "The boiler's entry: its relay kind and a Pin for every Position except off, or null when unmapped.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": ["relay_on_at", "pins"],
+          "properties": {
+            "relay_on_at": {
+              "$ref": "#/definitions/relay_kind"
+            },
+            "pins": {
+              "type": "object",
+              "required": ["50_degrees", "70_degrees"],
+              "properties": {
+                "50_degrees": {
+                  "$ref": "#/definitions/pin"
+                },
+                "70_degrees": {
+                  "$ref": "#/definitions/pin"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
     }
   }
 }

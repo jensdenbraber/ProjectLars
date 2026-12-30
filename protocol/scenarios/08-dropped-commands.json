@@ -1,0 +1,65 @@
+{
+  "number": 8,
+  "title": "A retained Command and one with an unknown Position are dropped",
+  "given": {
+    "saved_mapping": {
+      "waterpump": {
+        "relay_on_at": "3v3",
+        "pins": {
+          "on": "GPIO4"
+        }
+      },
+      "boiler": {
+        "relay_on_at": "3v3",
+        "pins": {
+          "50_degrees": "GPIO18",
+          "70_degrees": "GPIO23"
+        }
+      }
+    },
+    "held_pins": [],
+    "broker": "up"
+  },
+  "checked_from": 1,
+  "silent": [
+    "waterpump_state",
+    "boiler_state"
+  ],
+  "steps": [
+    {
+      "at": 0,
+      "in": [
+        {
+          "event": "start"
+        }
+      ]
+    },
+    {
+      "at": 1,
+      "in": [
+        {
+          "event": "publish",
+          "message": "waterpump_command",
+          "retained": true,
+          "payload": {
+            "state": "on"
+          }
+        }
+      ]
+    },
+    {
+      "at": 2,
+      "in": [
+        {
+          "event": "publish",
+          "message": "boiler_command",
+          "retained": false,
+          "payload": {
+            "state": "on"
+          },
+          "valid": false
+        }
+      ]
+    }
+  ]
+}

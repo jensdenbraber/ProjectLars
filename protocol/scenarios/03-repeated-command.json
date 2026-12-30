@@ -1,0 +1,70 @@
+{
+  "number": 3,
+  "title": "A repeated Command is reported with the earlier changed_at",
+  "given": {
+    "saved_mapping": {
+      "waterpump": {
+        "relay_on_at": "3v3",
+        "pins": {
+          "on": "GPIO4"
+        }
+      },
+      "boiler": {
+        "relay_on_at": "3v3",
+        "pins": {
+          "50_degrees": "GPIO18",
+          "70_degrees": "GPIO23"
+        }
+      }
+    },
+    "held_pins": [],
+    "broker": "up"
+  },
+  "checked_from": 2,
+  "steps": [
+    {
+      "at": 0,
+      "in": [
+        {
+          "event": "start"
+        }
+      ]
+    },
+    {
+      "at": 1,
+      "in": [
+        {
+          "event": "publish",
+          "message": "waterpump_command",
+          "retained": false,
+          "payload": {
+            "state": "on"
+          }
+        }
+      ]
+    },
+    {
+      "at": 2,
+      "in": [
+        {
+          "event": "publish",
+          "message": "waterpump_command",
+          "retained": false,
+          "payload": {
+            "state": "on"
+          }
+        }
+      ],
+      "out": [
+        {
+          "message": "waterpump_state",
+          "payload": {
+            "state": "on",
+            "changed_at": "2026-12-03T18:00:01.000Z",
+            "reported_at": "2026-12-03T18:00:02.000Z"
+          }
+        }
+      ]
+    }
+  ]
+}

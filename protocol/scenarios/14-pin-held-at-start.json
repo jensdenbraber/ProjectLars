@@ -1,0 +1,113 @@
+{
+  "number": 14,
+  "title": "A Pin held by another program makes the Appliance report pin_unavailable",
+  "given": {
+    "saved_mapping": {
+      "waterpump": {
+        "relay_on_at": "3v3",
+        "pins": {
+          "on": "GPIO4"
+        }
+      },
+      "boiler": {
+        "relay_on_at": "3v3",
+        "pins": {
+          "50_degrees": "GPIO18",
+          "70_degrees": "GPIO23"
+        }
+      }
+    },
+    "held_pins": [
+      "GPIO23"
+    ],
+    "broker": "up"
+  },
+  "checked_from": 0,
+  "steps": [
+    {
+      "at": 0,
+      "in": [
+        {
+          "event": "start"
+        }
+      ],
+      "out": [
+        {
+          "message": "pin_mapping",
+          "payload": {
+            "appliances": {
+              "waterpump": {
+                "relay_on_at": "3v3",
+                "pins": {
+                  "on": "GPIO4"
+                }
+              },
+              "boiler": {
+                "relay_on_at": "3v3",
+                "pins": {
+                  "50_degrees": "GPIO18",
+                  "70_degrees": "GPIO23"
+                }
+              }
+            },
+            "pins": [
+              {
+                "pin": "GPIO4",
+                "used_by": {
+                  "appliance": "waterpump",
+                  "position": "on"
+                }
+              },
+              {
+                "pin": "GPIO17",
+                "used_by": null
+              },
+              {
+                "pin": "GPIO18",
+                "used_by": {
+                  "appliance": "boiler",
+                  "position": "50_degrees"
+                }
+              },
+              {
+                "pin": "GPIO22",
+                "used_by": null
+              },
+              {
+                "pin": "GPIO23",
+                "used_by": {
+                  "appliance": "boiler",
+                  "position": "70_degrees"
+                }
+              },
+              {
+                "pin": "GPIO24",
+                "used_by": null
+              },
+              {
+                "pin": "GPIO25",
+                "used_by": null
+              },
+              {
+                "pin": "GPIO26",
+                "used_by": null
+              },
+              {
+                "pin": "GPIO27",
+                "used_by": null
+              }
+            ]
+          }
+        },
+        {
+          "message": "boiler_state",
+          "payload": {
+            "problem": "pin_unavailable",
+            "changed_at": "2026-12-03T18:00:00.000Z",
+            "reported_at": "2026-12-03T18:00:00.000Z"
+          }
+        }
+      ]
+    }
+  ]
+}

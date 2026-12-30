@@ -1,0 +1,52 @@
+{
+  "appliances": {
+    "waterpump": {
+      "relay_on_at": "3v3",
+      "pins": {
+        "on": "GPIO4"
+      }
+    },
+    "boiler": null
+  },
+  "pins": [
+    {
+      "pin": "GPIO4",
+      "used_by": {
+        "appliance": "waterpump",
+        "position": "on"
+      }
+    },
+    {
+      "pin": "GPIO17",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO18",
+      "used_by": "other_program"
+    },
+    {
+      "pin": "GPIO22",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO23",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO24",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO25",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO26",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO27",
+      "used_by": null
+    }
+  ]
+}

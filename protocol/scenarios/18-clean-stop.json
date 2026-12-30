@@ -1,0 +1,72 @@
+{
+  "number": 18,
+  "title": "A clean stop puts the Appliances at Uit, then goes offline",
+  "given": {
+    "saved_mapping": {
+      "waterpump": {
+        "relay_on_at": "3v3",
+        "pins": {
+          "on": "GPIO4"
+        }
+      },
+      "boiler": null
+    },
+    "held_pins": [],
+    "broker": "up"
+  },
+  "checked_from": 5,
+  "silent": [
+    "boiler_state"
+  ],
+  "steps": [
+    {
+      "at": 0,
+      "in": [
+        {
+          "event": "start"
+        }
+      ]
+    },
+    {
+      "at": 1,
+      "in": [
+        {
+          "event": "publish",
+          "message": "waterpump_command",
+          "retained": false,
+          "payload": {
+            "state": "on"
+          }
+        }
+      ]
+    },
+    {
+      "at": 5,
+      "in": [
+        {
+          "event": "clean_stop"
+        }
+      ],
+      "out": [
+        {
+          "message": "waterpump_state",
+          "payload": {
+            "state": "off",
+            "changed_at": "2026-12-03T18:00:05.000Z",
+            "reported_at": "2026-12-03T18:00:05.000Z"
+          }
+        },
+        {
+          "message": "pin_service_state",
+          "payload": {
+            "state": "offline",
+            "version": "v2026.12.0"
+          },
+          "unchecked": [
+            "version"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "number": 6,
+  "title": "A newer Command during the pause replaces the target",
+  "given": {
+    "saved_mapping": {
+      "waterpump": {
+        "relay_on_at": "3v3",
+        "pins": {
+          "on": "GPIO4"
+        }
+      },
+      "boiler": {
+        "relay_on_at": "3v3",
+        "pins": {
+          "50_degrees": "GPIO18",
+          "70_degrees": "GPIO23"
+        }
+      }
+    },
+    "held_pins": [],
+    "broker": "up"
+  },
+  "checked_from": 2,
+  "steps": [
+    {
+      "at": 0,
+      "in": [
+        {
+          "event": "start"
+        }
+      ]
+    },
+    {
+      "at": 1,
+      "in": [
+        {
+          "event": "publish",
+          "message": "boiler_command",
+          "retained": false,
+          "payload": {
+            "state": "50_degrees"
+          }
+        }
+      ]
+    },
+    {
+      "at": 2,
+      "in": [
+        {
+          "event": "publish",
+          "message": "boiler_command",
+          "retained": false,
+          "payload": {
+            "state": "70_degrees"
+          }
+        }
+      ]
+    },
+    {
+      "at": 2.2,
+      "in": [
+        {
+          "event": "publish",
+          "message": "boiler_command",
+          "retained": false,
+          "payload": {
+            "state": "50_degrees"
+          }
+        }
+      ]
+    },
+    {
+      "at": 2.5,
+      "out": [
+        {
+          "message": "boiler_state",
+          "payload": {
+            "state": "50_degrees",
+            "changed_at": "2026-12-03T18:00:01.000Z",
+            "reported_at": "2026-12-03T18:00:02.500Z"
+          }
+        }
+      ]
+    }
+  ]
+}
