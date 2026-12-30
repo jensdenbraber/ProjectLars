@@ -52,8 +52,9 @@ else
 fi
 secrets_dir=$(dirname "${secrets_file}")
 host_key="${secrets_dir}/ssh_host_ed25519_key"
-[ -f "${host_key}" ] && [ -f "${host_key}.pub" ] ||
+if [ ! -f "${host_key}" ] || [ ! -f "${host_key}.pub" ]; then
 	die "the SSH host key pair ${host_key}(.pub) is missing"
+fi
 
 # shellcheck source=/dev/null
 . "${secrets_file}"
@@ -75,7 +76,7 @@ commit=$(git -C "${repo}" rev-parse --verify --quiet "${commit_arg}^{commit}") |
 "${pi}/assemble.sh" "${commit}" "${work}/release"
 describe=$(sed -n 's/^describe=//p' "${work}/release/RELEASE")
 
-# shellcheck source=pi/image/config
+# shellcheck source=/dev/null
 . "${pi}/image/config"
 img_name="${IMG_NAME_PREFIX}-${prefix_extra}${describe}"
 
