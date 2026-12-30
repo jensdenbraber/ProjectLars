@@ -29,3 +29,14 @@ for links in "${releases}/${commit}"/files/*/links; do
 done
 
 install -v -m 0644 files/lars-image "${ROOTFS_DIR}/etc/lars-image"
+
+# Mosquitto 2.0.21 warns about an ACL file that others can read or that
+# mosquitto doesn't own, and later versions will refuse it. The user exists
+# from 10-mosquitto, whose packages come first.
+acl="/opt/lars/releases/${commit}/files/mosquitto/acl"
+if [ -e "${ROOTFS_DIR}${acl}" ]; then
+	on_chroot <<- EOF2
+		chown mosquitto:mosquitto "${acl}"
+		chmod 600 "${acl}"
+	EOF2
+fi

@@ -1,0 +1,12 @@
+# The network listeners' rules. Mosquitto ACLs are allow-lists, so a Wi-Fi
+# client reads everything and writes only these. protocol/'s checks hold this
+# file to the contract's network-writable messages.
+topic read #
+
+# The Commands.
+topic write camper/actuators/waterpump/in
+topic write camper/actuators/boiler/in
+
+# The Fresh water Sensor.
+topic write camper/sensors/watertanklevels
+topic write camper/sensors/watertanklevels/+/out
