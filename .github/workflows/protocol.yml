@@ -58,7 +58,9 @@ jobs:
       - name: Install Mosquitto
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates mosquitto
+          # libatomic1: the Node that setup-node unpacks needs it, and the bare
+          # trixie image lacks it (the step dies with exit code 127).
+          apt-get install -y --no-install-recommends ca-certificates libatomic1 mosquitto
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
