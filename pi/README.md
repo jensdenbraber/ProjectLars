@@ -15,7 +15,7 @@ pi/
 └── push-remote.sh  push.sh's half, which runs on the Pi
 ```
 
-So far the image is Raspberry Pi OS Lite with the login `pi`, Lars's fixed SSH host key, and one release folder: `/opt/lars/releases/<commit>/`, with `/opt/lars/current` linking to it.
+So far the image is Raspberry Pi OS Lite with the login `pi`, Lars's fixed SSH host key, Lars's Wi-Fi (`secrets.env`, a root-only NetworkManager connection), a persistent journal capped at 100 MB, the hardware watchdog (15 s), zram and no swap on the card, GPIO4 held low at boot (`gpio=4=ip,pd`), and one release folder: `/opt/lars/releases/<commit>/`, with `/opt/lars/current` linking to it.
 
 ## Building an image
 
@@ -42,6 +42,8 @@ cat /etc/lars-image /opt/lars/current/RELEASE
 ```
 
 Both show the commit's `git describe`. After flashing the card again, SSH shows the same host key.
+
+The system settings: `journalctl --disk-usage` (persistent, under 100 MB), `systemctl show -p RuntimeWatchdogUSec` (15 s), `swapon` (zram only) and `ls /var/swap` (absent: no writeback file on the card), `findmnt -no OPTIONS /` (has `noatime`), `pinctrl get 4` (input, pulled down) and `sudo ls -l /etc/NetworkManager/system-connections/` (`lars-wifi.nmconnection`, mode 0600, root).
 
 ## Pushing, and rolling back
 

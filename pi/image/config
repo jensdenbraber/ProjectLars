@@ -13,6 +13,7 @@ IMG_NAME_PREFIX=lars
 RELEASE=trixie
 TARGET_HOSTNAME=lars
 TIMEZONE_DEFAULT=Europe/Amsterdam
+WPA_COUNTRY=NL
 DEPLOY_COMPRESSION=xz
 
 # The login: key only over SSH, the password only at a console.
