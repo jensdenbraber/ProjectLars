@@ -13,7 +13,7 @@ pi/
 └── build.sh      assemble, then build the image with pi-gen
 ```
 
-So far the image is Raspberry Pi OS Lite with the login `pi`, Lars's fixed SSH host key, and one release folder: `/opt/lars/releases/<commit>/`, with `/opt/lars/current` linking to it.
+So far the image is Raspberry Pi OS Lite with the login `pi`, Lars's fixed SSH host key, Lars's Wi-Fi (`secrets.env`, a root-only NetworkManager connection), a persistent journal capped at 100 MB, the hardware watchdog (15 s), zram and no swap on the card, GPIO4 held low at boot (`gpio=4=ip,pd`), and one release folder: `/opt/lars/releases/<commit>/`, with `/opt/lars/current` linking to it.
 
 ## Building an image
 
