@@ -10,3 +10,15 @@ updates:
         update-types:
           - minor
           - patch
+  - package-ecosystem: npm
+    directories:
+      - /protocol
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch

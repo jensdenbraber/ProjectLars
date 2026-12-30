@@ -1,0 +1,16 @@
+{
+  "name": "lars-protocol",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The MQTT contract between Lars's programs, and the checks on it.",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1"
+  }
+}
