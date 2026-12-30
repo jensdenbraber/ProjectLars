@@ -1,0 +1,192 @@
+{
+  "description": "Every MQTT message Lars's programs use. Read by the checks in test/, and later by the Dashboard, the firmware's generated header and the Pi programs. See README.md before changing it.",
+  "messages": {
+    "fresh_water_level": {
+      "description": "The Fresh water Sensor's level reading, one message per Sensor. {mac} is the Sensor's MAC address, as the sketch writes it: lower-case hex without zero padding, joined by colons.",
+      "topic": "camper/sensors/watertanklevels/{mac}/out",
+      "publisher": "Fresh water Sensor",
+      "subscribers": ["Dashboard"],
+      "retained": true,
+      "qos": 0,
+      "network_writable": true,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": ["waterlevel"],
+          "properties": {
+            "waterlevel": {
+              "type": "integer",
+              "description": "The raw reading of the level. Not a percentage: it has no range, can go negative and runs inverted."
+            },
+            "client": {
+              "type": "string",
+              "description": "The Sensor's MAC address, as in the topic.",
+              "pattern": "^([0-9a-f]{1,2}:){5}[0-9a-f]{1,2}$"
+            },
+            "counter": {
+              "type": "integer",
+              "description": "Messages published since the Sensor started."
+            },
+            "micros": {
+              "type": "integer",
+              "description": "Microseconds since the Sensor started."
+            }
+          }
+        }
+      }
+    },
+    "fresh_water_sensor_connected": {
+      "description": "The Fresh water Sensor's announcement when it connects to the broker, as plain text.",
+      "topic": "camper/sensors/watertanklevels",
+      "publisher": "Fresh water Sensor",
+      "subscribers": [],
+      "retained": true,
+      "qos": 0,
+      "network_writable": true,
+      "payload": {
+        "format": "text",
+        "schema": {
+          "type": "string",
+          "description": "The word connected, a space, and the Sensor's MAC address.",
+          "pattern": "^connected ([0-9a-f]{1,2}:){5}[0-9a-f]{1,2}$"
+        }
+      }
+    },
+    "freezer_temperature": {
+      "description": "The freezer's Zigbee temperature sensor, by Zigbee2MQTT. The device name is assumed until the visit.",
+      "topic": "camper/sensors/vriezer",
+      "publisher": "Zigbee2MQTT",
+      "subscribers": ["Dashboard"],
+      "retained": true,
+      "qos": 0,
+      "network_writable": false,
+      "payload": { "format": "json", "schema": { "$ref": "#/definitions/zigbee_temperature" } }
+    },
+    "refrigerator_temperature": {
+      "description": "The refrigerator's Zigbee temperature sensor, by Zigbee2MQTT. The device name is assumed until the visit.",
+      "topic": "camper/sensors/koelkast",
+      "publisher": "Zigbee2MQTT",
+      "subscribers": ["Dashboard"],
+      "retained": true,
+      "qos": 0,
+      "network_writable": false,
+      "payload": { "format": "json", "schema": { "$ref": "#/definitions/zigbee_temperature" } }
+    },
+    "indoor_temperature": {
+      "description": "The Zigbee temperature sensor inside Lars, by Zigbee2MQTT. The device name is assumed until the visit.",
+      "topic": "camper/sensors/binnen",
+      "publisher": "Zigbee2MQTT",
+      "subscribers": ["Dashboard"],
+      "retained": true,
+      "qos": 0,
+      "network_writable": false,
+      "payload": { "format": "json", "schema": { "$ref": "#/definitions/zigbee_temperature" } }
+    },
+    "outdoor_temperature": {
+      "description": "The Zigbee temperature sensor outside Lars, by Zigbee2MQTT. The device name is assumed until the visit.",
+      "topic": "camper/sensors/buiten",
+      "publisher": "Zigbee2MQTT",
+      "subscribers": ["Dashboard"],
+      "retained": true,
+      "qos": 0,
+      "network_writable": false,
+      "payload": { "format": "json", "schema": { "$ref": "#/definitions/zigbee_temperature" } }
+    },
+    "zigbee2mqtt_bridge_state": {
+      "description": "Whether Zigbee2MQTT is running. Only the JSON of Zigbee2MQTT 2.x is accepted: 1.x's plain online and offline are invalid. The base topic is assumed until the visit.",
+      "topic": "camper/sensors/bridge/state",
+      "publisher": "Zigbee2MQTT",
+      "subscribers": ["Dashboard"],
+      "retained": true,
+      "qos": 0,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": ["state"],
+          "properties": {
+            "state": { "enum": ["online", "offline"] }
+          }
+        }
+      }
+    },
+    "zigbee2mqtt_bridge_info": {
+      "description": "Zigbee2MQTT's description of itself and its network, without the network key. The base topic is assumed until the visit.",
+      "topic": "camper/sensors/bridge/info",
+      "publisher": "Zigbee2MQTT",
+      "subscribers": ["Dashboard"],
+      "retained": true,
+      "qos": 0,
+      "network_writable": false,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": ["version"],
+          "properties": {
+            "version": { "type": "string", "description": "Zigbee2MQTT's version." },
+            "permit_join": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "boiler_command": {
+      "description": "A Command to the boiler. Other keys are ignored.",
+      "topic": "camper/actuators/boiler/in",
+      "publisher": "Dashboard",
+      "subscribers": ["Pin service"],
+      "retained": false,
+      "qos": 0,
+      "network_writable": true,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": ["state"],
+          "properties": {
+            "state": {
+              "description": "The Position to put the boiler in.",
+              "enum": ["off", "50_degrees", "70_degrees"]
+            }
+          }
+        }
+      }
+    },
+    "waterpump_command": {
+      "description": "A Command to the water pump. Other keys are ignored, such as the id today's Dashboard adds.",
+      "topic": "camper/actuators/waterpump/in",
+      "publisher": "Dashboard",
+      "subscribers": ["Pin service"],
+      "retained": false,
+      "qos": 0,
+      "network_writable": true,
+      "payload": {
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "required": ["state"],
+          "properties": {
+            "state": {
+              "description": "The Position to put the water pump in.",
+              "enum": ["off", "on"]
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "zigbee_temperature": {
+      "type": "object",
+      "required": ["temperature"],
+      "properties": {
+        "temperature": { "type": "number", "description": "Degrees Celsius." },
+        "humidity": { "type": "number", "description": "Percent." },
+        "battery": { "type": "number", "description": "Percent." },
+        "linkquality": { "type": "number" }
+      }
+    }
+  }
+}
