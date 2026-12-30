@@ -40,6 +40,8 @@ fi
 command -v rsync >/dev/null || die "rsync is missing: sudo apt install rsync"
 
 ssh_opts=(-i "${key}" -o IdentitiesOnly=yes -o BatchMode=yes)
+# The arguments are meant to expand here: they are the command to run on the Pi.
+# shellcheck disable=SC2029
 pi_ssh() { ssh "${ssh_opts[@]}" "${target}" "$@"; }
 pi_remote() { pi_ssh sudo bash -s -- "$@" <"${repo}/pi/push-remote.sh"; }
 

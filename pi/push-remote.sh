@@ -6,12 +6,12 @@
 #   push-remote.sh rollback            make the previous release live
 #
 # activate takes releases/.incoming-<commit>, which push.sh copied over, as
-# releases/<commit> unless that folder exists. It then creates the links,
-# swaps /opt/lars/current atomically, reloads systemd and restarts the units
+# releases/<commit> unless that folder exists. It then swaps /opt/lars/current
+# atomically, creates the links, reloads systemd and restarts the units
 # named by the `restart` file of each pi/files/ folder that differs from the
 # release that was live. Everything before the swap can fail without touching
-# the live release. /opt/lars/previous names the release that was live before
-# the last swap, so a rollback is another activate.
+# the live release or its links. /opt/lars/previous names the release that was
+# live before the last swap, so a rollback is another activate.
 #
 # For a test off the Pi, LARS_PREFIX moves /opt/lars and the link paths under
 # a folder, and LARS_SYSTEMCTL replaces systemctl.
@@ -56,17 +56,6 @@ activate() {
 		return 0
 	fi
 
-	# Every fixed path on the Pi is a link into current; see
-	# image/stage-lars/90-release/00-run.sh.
-	for links in "${release}"/files/*/links; do
-		[ -e "${links}" ] || continue
-		program=$(basename "$(dirname "${links}")")
-		while read -r path target; do
-			mkdir -p "$(dirname "${prefix}${path}")"
-			ln -sfn "/opt/lars/current/files/${program}/${target}" "${prefix}${path}"
-		done < <(lines "${links}")
-	done
-
 	# The units to restart: those of every folder that is new or differs.
 	local units=() dir
 	for dir in "${release}"/files/*/; do
@@ -89,6 +78,17 @@ activate() {
 		mv -T "${lars}/previous.new" "${lars}/previous"
 	fi
 	echo "push: ${commit} is live, after ${old:-nothing}"
+
+	# Every fixed path on the Pi is a link into current; see
+	# image/stage-lars/90-release/00-run.sh.
+	for links in "${release}"/files/*/links; do
+		[ -e "${links}" ] || continue
+		program=$(basename "$(dirname "${links}")")
+		while read -r path target; do
+			mkdir -p "$(dirname "${prefix}${path}")"
+			ln -sfn "/opt/lars/current/files/${program}/${target}" "${prefix}${path}"
+		done < <(lines "${links}")
+	done
 
 	"${systemctl_cmd}" daemon-reload
 	local unit failed=0
