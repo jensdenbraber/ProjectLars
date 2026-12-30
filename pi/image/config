@@ -1,0 +1,23 @@
+# The pi-gen recipe's fixed values, sourced by pi/build.sh, which adds the
+# values that change per build (image name, login password, public key) and
+# hands pi-gen the result. A change here reaches the Pi only with a new image.
+
+# pi-gen's arm64 branch, at a tag bumped on purpose.
+PIGEN_TAG=2026-11-30-raspios-trixie-arm64
+
+# Stages 0-2 are Lite; stage-lars is Lars's own.
+STAGE_LIST="stage0 stage1 stage2 stage-lars"
+
+# build.sh names the image <IMG_NAME_PREFIX>-<describe>.
+IMG_NAME_PREFIX=lars
+RELEASE=trixie
+TARGET_HOSTNAME=lars
+TIMEZONE_DEFAULT=Europe/Amsterdam
+DEPLOY_COMPRESSION=xz
+
+# The login: key only over SSH, the password only at a console.
+FIRST_USER_NAME=pi
+DISABLE_FIRST_BOOT_USER_RENAME=1
+ENABLE_SSH=1
+PUBKEY_ONLY_SSH=1
+PASSWORDLESS_SUDO=1
