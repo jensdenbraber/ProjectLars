@@ -1,0 +1,83 @@
+{
+  "number": 13,
+  "title": "Invalid and retained mapping changes are dropped",
+  "given": {
+    "saved_mapping": {
+      "waterpump": {
+        "relay_on_at": "3v3",
+        "pins": {
+          "on": "GPIO4"
+        }
+      },
+      "boiler": null
+    },
+    "held_pins": [],
+    "broker": "up"
+  },
+  "checked_from": 1,
+  "silent": [
+    "pin_mapping",
+    "boiler_state"
+  ],
+  "steps": [
+    {
+      "at": 0,
+      "in": [
+        {
+          "event": "start"
+        }
+      ]
+    },
+    {
+      "at": 1,
+      "in": [
+        {
+          "event": "publish",
+          "message": "boiler_mapping_change",
+          "retained": false,
+          "payload": {
+            "relay_on_at": "3v3",
+            "pins": {
+              "50_degrees": "GPIO4",
+              "70_degrees": "GPIO23"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "at": 2,
+      "in": [
+        {
+          "event": "publish",
+          "message": "boiler_mapping_change",
+          "retained": true,
+          "payload": {
+            "relay_on_at": "3v3",
+            "pins": {
+              "50_degrees": "GPIO18",
+              "70_degrees": "GPIO23"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "at": 3,
+      "in": [
+        {
+          "event": "publish",
+          "message": "boiler_mapping_change",
+          "retained": false,
+          "payload": {
+            "relay_on_at": "3v3",
+            "pins": {
+              "50_degrees": "GPIO18"
+            }
+          },
+          "valid": false
+        }
+      ]
+    }
+  ]
+}

@@ -3,35 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import Ajv from 'ajv'
+import { contract, messages, validators, accepts } from '../lib/contract.js'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const contract = JSON.parse(readFileSync(join(root, 'contract.json'), 'utf8'))
 const fixturesDir = join(root, 'fixtures')
-const messages = Object.entries(contract.messages)
-
-// A schema may $ref contract.json's "definitions", so it compiles with them beside it.
-const validators = new Map()
-for (const [name, message] of messages) {
-  validators.set(name, new Ajv({ strict: true }).compile({
-    definitions: contract.definitions,
-    ...message.payload.schema,
-  }))
-}
-
-// A reader's view of a payload: undecodable text drops, like a schema failure.
-function accepts(name, raw) {
-  const { format } = contract.messages[name].payload
-  let value = raw
-  if (format === 'json') {
-    try {
-      value = JSON.parse(raw)
-    } catch {
-      return false
-    }
-  }
-  return validators.get(name)(value)
-}
 
 function files(dir) {
   return existsSync(dir)
@@ -70,11 +45,18 @@ test('only the two Commands and the Fresh water Sensor\'s two messages are netwo
   ])
 })
 
-test('the messages of today are all there', () => {
+test('every message Lars needs is there', () => {
   const topics = messages.map(([, m]) => m.topic).sort()
   assert.deepEqual(topics, [
     'camper/actuators/boiler/in',
+    'camper/actuators/boiler/out',
     'camper/actuators/waterpump/in',
+    'camper/actuators/waterpump/out',
+    'camper/panel/backlight',
+    'camper/pinservice/mapping',
+    'camper/pinservice/mapping/boiler/set',
+    'camper/pinservice/mapping/waterpump/set',
+    'camper/pinservice/state',
     'camper/sensors/binnen',
     'camper/sensors/bridge/info',
     'camper/sensors/bridge/state',
@@ -84,6 +66,16 @@ test('the messages of today are all there', () => {
     'camper/sensors/watertanklevels',
     'camper/sensors/watertanklevels/{mac}/out',
   ])
+})
+
+test('only pin_service_state has a last will, and it is the offline payload', () => {
+  const withWill = messages.filter(([, m]) => 'last_will' in m)
+  assert.deepEqual(withWill.map(([n]) => n), ['pin_service_state'])
+  const will = withWill[0][1].last_will
+  assert.equal(will.retained, true)
+  assert.equal(will.qos, 0)
+  assert.equal(will.payload.state, 'offline')
+  assert.ok(validators.get('pin_service_state')(will.payload), 'the will passes its own schema')
 })
 
 test('every fixtures folder belongs to a message', () => {

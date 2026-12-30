@@ -1,0 +1,44 @@
+{
+  "appliances": {
+    "waterpump": null,
+    "boiler": null
+  },
+  "pins": [
+    {
+      "pin": "GPIO4",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO17",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO18",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO22",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO23",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO24",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO25",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO26",
+      "used_by": null
+    },
+    {
+      "pin": "GPIO27",
+      "used_by": null
+    }
+  ]
+}

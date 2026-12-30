@@ -1,0 +1,51 @@
+{
+  "number": 4,
+  "title": "A Command to an unmapped Appliance reports no_pin",
+  "given": {
+    "saved_mapping": {
+      "waterpump": {
+        "relay_on_at": "3v3",
+        "pins": {
+          "on": "GPIO4"
+        }
+      },
+      "boiler": null
+    },
+    "held_pins": [],
+    "broker": "up"
+  },
+  "checked_from": 1,
+  "steps": [
+    {
+      "at": 0,
+      "in": [
+        {
+          "event": "start"
+        }
+      ]
+    },
+    {
+      "at": 1,
+      "in": [
+        {
+          "event": "publish",
+          "message": "boiler_command",
+          "retained": false,
+          "payload": {
+            "state": "50_degrees"
+          }
+        }
+      ],
+      "out": [
+        {
+          "message": "boiler_state",
+          "payload": {
+            "problem": "no_pin",
+            "changed_at": "2026-12-03T18:00:00.000Z",
+            "reported_at": "2026-12-03T18:00:01.000Z"
+          }
+        }
+      ]
+    }
+  ]
+}

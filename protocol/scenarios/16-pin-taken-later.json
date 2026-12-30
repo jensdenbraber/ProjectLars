@@ -1,0 +1,116 @@
+{
+  "number": 16,
+  "title": "Another program taking a Pin on the list is noticed within a tick",
+  "given": {
+    "saved_mapping": {
+      "waterpump": {
+        "relay_on_at": "3v3",
+        "pins": {
+          "on": "GPIO4"
+        }
+      },
+      "boiler": {
+        "relay_on_at": "3v3",
+        "pins": {
+          "50_degrees": "GPIO18",
+          "70_degrees": "GPIO23"
+        }
+      }
+    },
+    "held_pins": [],
+    "broker": "up"
+  },
+  "checked_from": 1,
+  "steps": [
+    {
+      "at": 0,
+      "in": [
+        {
+          "event": "start"
+        }
+      ]
+    },
+    {
+      "at": 5,
+      "in": [
+        {
+          "event": "pin_taken",
+          "pin": "GPIO24"
+        }
+      ]
+    },
+    {
+      "at": 5,
+      "out": [
+        {
+          "message": "pin_mapping",
+          "payload": {
+            "appliances": {
+              "waterpump": {
+                "relay_on_at": "3v3",
+                "pins": {
+                  "on": "GPIO4"
+                }
+              },
+              "boiler": {
+                "relay_on_at": "3v3",
+                "pins": {
+                  "50_degrees": "GPIO18",
+                  "70_degrees": "GPIO23"
+                }
+              }
+            },
+            "pins": [
+              {
+                "pin": "GPIO4",
+                "used_by": {
+                  "appliance": "waterpump",
+                  "position": "on"
+                }
+              },
+              {
+                "pin": "GPIO17",
+                "used_by": null
+              },
+              {
+                "pin": "GPIO18",
+                "used_by": {
+                  "appliance": "boiler",
+                  "position": "50_degrees"
+                }
+              },
+              {
+                "pin": "GPIO22",
+                "used_by": null
+              },
+              {
+                "pin": "GPIO23",
+                "used_by": {
+                  "appliance": "boiler",
+                  "position": "70_degrees"
+                }
+              },
+              {
+                "pin": "GPIO24",
+                "used_by": "other_program"
+              },
+              {
+                "pin": "GPIO25",
+                "used_by": null
+              },
+              {
+                "pin": "GPIO26",
+                "used_by": null
+              },
+              {
+                "pin": "GPIO27",
+                "used_by": null
+              }
+            ]
+          },
+          "within_s": 1
+        }
+      ]
+    }
+  ]
+}

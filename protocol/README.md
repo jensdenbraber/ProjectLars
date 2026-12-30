@@ -1,11 +1,16 @@
 # protocol/
 
-The MQTT contract between Lars's programs: every message, its topic, who publishes and reads it, and the shape of its payload. This is the first version, with today's messages. The pin service's and the backlight's join later.
+The MQTT contract between Lars's programs: every message, its topic, who publishes and reads it, and the shape of its payload. It holds today's messages, the pin service's and the Panel's backlight, and the scenarios the pin service and the simulated Lars both replay.
 
 ## What's here
 
-- [`contract.json`](contract.json) lists every message by name. Each has its `topic` (parameters in braces), `publisher` and `subscribers`, `retained` and `qos`, `network_writable` (whether the network listeners accept its publishes), and its `payload`: a `format` (`json` or `text`) and a JSON Schema. Fields the schema doesn't list are allowed, so Zigbee2MQTT's extras pass. A schema may `$ref` the file's `definitions`.
+- [`contract.json`](contract.json) lists every message by name. Each has its `topic` (parameters in braces), `publisher` and `subscribers`, `retained` and `qos`, `network_writable` (whether the network listeners accept its publishes), its `last_will` if it has one, and its `payload`: a `format` (`json` or `text`) and a JSON Schema. Fields the schema doesn't list are allowed, so Zigbee2MQTT's extras pass. A schema may `$ref` the file's `definitions`.
 - [`fixtures/<message>/`](fixtures/) holds example payloads, one per file, exactly as published. Valid ones sit at the top. Under `invalid/` are the payloads every reader must drop. A payload captured from Lars starts its file name with `captured-`, so it can be told from one written by hand.
+- [`scenarios/`](scenarios/) holds the nineteen scenarios of the pin service, one file each, numbered as in the [Settings and pin service spec](https://github.com/jensdenbraber/ProjectLars/issues/162), section 6. Both the pin service's harness (Python) and the simulated Lars (TypeScript) replay them, so they are plain JSON:
+  - `given`: `saved_mapping` (each Appliance's entry as saved, which may be invalid), `held_pins` (Pins another program holds at start) and `broker` (`up` or `down` at start). The Pin service's boot state is Uit; a scenario reaches any other state with its own steps.
+  - `steps`: in order, each at `at` seconds after start. Its `in` events are `start`, `broker_up`, `broker_down`, `publish` (a `message` from the contract, its `payload` and `retained` flag; `"valid": false` marks one the pin service must drop), `pin_taken` (another program takes a `pin`), `clean_stop` and `crash`. Its `out` lists the messages expected in that step, in order: the `message`, its `payload` and the payload fields in `unchecked` that may differ (a version string). A message with `within_s` may come any time up to that many seconds later; a tick is 1 s.
+  - Topic, retained flag and QoS come from the message's entry in `contract.json`. Both sides start their virtual clock at `2026-12-03T18:00:00.000Z`, so the timestamps are exact.
+  - Only steps at or after `checked_from` are compared; earlier ones just set the scene. From then on nothing may be published on the topics of the messages the scenario lists, or of those in `silent`, beyond what it lists.
 - [`generate.ts`](generate.ts) writes the firmware's header of `constexpr` topics and field names from `contract.json`. [`firmware/prebuild.ts`](../firmware/prebuild.ts) calls it before each build.
 - [`test/`](test/) holds the checks. They need Node 26 (the repo's [`.nvmrc`](../.nvmrc)):
 
@@ -15,7 +20,7 @@ The MQTT contract between Lars's programs: every message, its topic, who publish
   npm test    # node --test
   ```
 
-  Every schema compiles, every message has a valid and an invalid fixture, and every fixture passes or fails as its folder says. The package has no runtime dependencies. [`protocol.yml`](../.github/workflows/protocol.yml) runs the checks on a PR.
+  Every schema compiles, every message has a valid and an invalid fixture, every fixture passes or fails as its folder says, and every message in a scenario is in the contract and passes its schema (except those a scenario marks as dropped). The package has no runtime dependencies. [`protocol.yml`](../.github/workflows/protocol.yml) runs the checks on a PR.
 
 ## Adding a message
 
