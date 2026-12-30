@@ -1,0 +1,33 @@
+[Unit]
+Description=Zigbee2MQTT
+# It exits when the broker refuses it at start; Restart= retries until
+# Mosquitto is up.
+Wants=mosquitto.service
+After=mosquitto.service
+
+[Service]
+Type=notify
+NotifyAccess=all
+WatchdogSec=10s
+Restart=always
+RestartSec=10s
+User=zigbee2mqtt
+Group=zigbee2mqtt
+SupplementaryGroups=dialout
+StateDirectory=zigbee2mqtt
+StateDirectoryMode=0700
+WorkingDirectory=/opt/zigbee2mqtt/app
+Environment=ZIGBEE2MQTT_DATA=/var/lib/zigbee2mqtt
+Environment=NODE_ENV=production
+# A bad configuration ends in an error and a restart, never in Zigbee2MQTT's
+# setup page on all addresses.
+Environment=Z2M_ONBOARD_NO_SERVER=1
+# Root (the + prefix) writes the data directory's configuration.yaml, and
+# refuses to start Zigbee2MQTT on a missing or default network value.
+ExecStartPre=+/usr/bin/bash /opt/lars/current/files/zigbee2mqtt/prestart.sh
+ExecStart=/opt/zigbee2mqtt/node/bin/node dist/index.js
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

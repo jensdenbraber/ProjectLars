@@ -1,0 +1,13 @@
+# Zigbee2MQTT's pinned downloads, read by 00-run.sh. Bumped by hand, and only a
+# reflash changes them. When bumping, take the Node.js checksum from
+# https://nodejs.org/dist/v<NODE_VERSION>/SHASUMS256.txt (the linux-arm64
+# .tar.xz line) and the Zigbee2MQTT one with sha256sum on the tag's archive.
+# Zigbee2MQTT's engines field must still admit the Node.js version.
+
+# Node.js 24 LTS, the linux-arm64 tarball from nodejs.org.
+NODE_VERSION=24.23.0
+NODE_SHA256=2887a787e600588c0bac69748f8544b5627aff1e6957634225e6f59940297d7b
+
+# Zigbee2MQTT's git tag, as GitHub's source archive.
+Z2M_VERSION=2.14.4
+Z2M_SHA256=4656624bd0d19a62eab785d91d0cb70e9bf2fe7b731ab78104d847aee97f39cd

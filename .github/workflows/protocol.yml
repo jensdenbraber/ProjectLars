@@ -2,7 +2,8 @@ name: Protocol
 
 # The MQTT contract in protocol/. Runs when pi/ changes too: its checks of the
 # Pi's files (Mosquitto's write grants and a live check of its listeners;
-# Zigbee2MQTT's base topic arrives later).
+# Zigbee2MQTT's base topic, and the guard that refuses its start on a missing or
+# default network value).
 
 on:
   pull_request:

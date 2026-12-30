@@ -61,12 +61,19 @@ fi
 : "${PI_LOGIN_PASSWORD:?PI_LOGIN_PASSWORD is not set in ${secrets_file}}"
 : "${LARS_WIFI_SSID:?LARS_WIFI_SSID is not set in ${secrets_file}}"
 : "${LARS_WIFI_PASSWORD:?LARS_WIFI_PASSWORD is not set in ${secrets_file}}"
+: "${ZIGBEE_NETWORK_KEY:?ZIGBEE_NETWORK_KEY is not set in ${secrets_file}}"
+: "${ZIGBEE_PAN_ID:?ZIGBEE_PAN_ID is not set in ${secrets_file}}"
+: "${ZIGBEE_EXT_PAN_ID:?ZIGBEE_EXT_PAN_ID is not set in ${secrets_file}}"
 # A WPA passphrase is 8-63 characters, and a keyfile value ends at the line.
 if [ "${#LARS_WIFI_PASSWORD}" -lt 8 ] || [ "${#LARS_WIFI_PASSWORD}" -gt 63 ]; then
 	die "LARS_WIFI_PASSWORD in ${secrets_file} must be 8-63 characters"
 fi
 case "${LARS_WIFI_SSID}${LARS_WIFI_PASSWORD}" in
 *$'\n'*) die "the Wi-Fi values in ${secrets_file} must be on one line" ;;
+esac
+case "${ZIGBEE_NETWORK_KEY}${ZIGBEE_PAN_ID}${ZIGBEE_EXT_PAN_ID}" in
+*$'
+'*) die "the Zigbee values in ${secrets_file} must be on one line" ;;
 esac
 
 work=$(mktemp -d)
@@ -110,6 +117,15 @@ install -m 0644 "${host_key}.pub" "${stage}/00-system/files/ssh_host_ed25519_key
 	umask 077
 	printf '[connection]\nid=lars-wifi\ntype=wifi\nuuid=6f1c2a54-3b7e-4d0a-9a41-0c5e7d2b8f13\nautoconnect=true\n\n[wifi]\nmode=infrastructure\nssid=%s\n\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n' \
 		"${LARS_WIFI_SSID}" "${LARS_WIFI_PASSWORD}" >"${stage}/00-system/files/lars-wifi.nmconnection"
+)
+# Zigbee2MQTT's network values, root-only on the Pi. The unit's ExecStartPre
+# reads them as text and refuses to start on a placeholder or default, so
+# CI's test image carries values that never start it.
+mkdir -p "${stage}/20-zigbee2mqtt/files"
+(
+	umask 077
+	printf 'ZIGBEE_NETWORK_KEY=%s\nZIGBEE_PAN_ID=%s\nZIGBEE_EXT_PAN_ID=%s\n' \
+		"${ZIGBEE_NETWORK_KEY}" "${ZIGBEE_PAN_ID}" "${ZIGBEE_EXT_PAN_ID}" >"${stage}/20-zigbee2mqtt/files/network.env"
 )
 mkdir -p "${stage}/90-release/files"
 cp -a "${work}/release" "${stage}/90-release/files/release"

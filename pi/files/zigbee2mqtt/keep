@@ -1,0 +1,6 @@
+# Zigbee2MQTT's state, carried at a card swap and copied before each push.
+/var/lib/zigbee2mqtt/database.db
+/var/lib/zigbee2mqtt/state.json
+/var/lib/zigbee2mqtt/coordinator_backup.json
+/var/lib/zigbee2mqtt/devices.yaml
+/var/lib/zigbee2mqtt/groups.yaml
